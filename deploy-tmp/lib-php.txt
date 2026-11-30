@@ -49,8 +49,9 @@ function auth(): array {
   if (is_file($ck) && filemtime($ck) > time() - 600) { $u = json_decode((string)file_get_contents($ck), true); if ($u) return $u; }
   $ch = curl_init('https://api.github.com/user');
   curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => 1, CURLOPT_TIMEOUT => 8, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $tok, 'User-Agent: uniquebaby-admin-api', 'Accept: application/vnd.github+json']]);
-  $r = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+  $r = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $cerr = curl_error($ch); curl_close($ch);
   $j = $r ? json_decode($r, true) : null;
+  if ($code === 0) fail('Server erreicht GitHub nicht (' . ($cerr ?: 'kein Antwortcode') . ').', 502);
   if ($code !== 200 || empty($j['login'])) { @unlink($ck); fail('Token ungültig.', 401); }
   $role = cfg('allowed')[strtolower($j['login'])] ?? null;
   if (!$role) fail('Kein Zugriff.', 403);
