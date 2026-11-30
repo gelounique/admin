@@ -1,0 +1,173 @@
+<?php
+// Admin-API (nur mit gültigem GitHub-Token des Inhabers)
+require __DIR__ . '/_lib.php';
+cors(true);
+$user = auth();
+$in = body_json();
+$a = $in['a'] ?? ($_GET['a'] ?? '');
+
+function curl_get(string $url, array $hdr = [], int $t = 8): array {
+  $ch = curl_init($url);
+  curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => 1, CURLOPT_TIMEOUT => $t, CURLOPT_FOLLOWLOCATION => 1, CURLOPT_ENCODING => '', CURLOPT_HTTPHEADER => array_merge(['User-Agent: Mozilla/5.0 (UB-Admin)'], $hdr)]);
+  $r = curl_exec($ch); $c = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); return [$c, (string)$r];
+}
+function cache_get(string $k, int $ttl) { $f = ddir('cache') . '/' . preg_replace('/\W/', '_', $k) . '.json'; return (is_file($f) && filemtime($f) > time() - $ttl) ? json_decode((string)file_get_contents($f), true) : null; }
+function cache_put(string $k, $v): void { file_put_contents(ddir('cache') . '/' . preg_replace('/\W/', '_', $k) . '.json', json_encode($v, JSON_UNESCAPED_UNICODE), LOCK_EX); }
+
+/* ================= Statistik ================= */
+function stats(string $site, string $range): array {
+  $ck = "stats-$site-$range"; if ($c = cache_get($ck, 15)) return $c;
+  $now = time(); $days = $range === '30d' ? 30 : ($range === '7d' ? 7 : 2);
+  $from = $range === '24h' ? $now - 86400 : strtotime('today -' . ($days - 1) . ' days');
+  $rows = [];
+  for ($i = 0; $i < $days; $i++) {
+    $f = ddir('hits') . '/' . date('Y-m-d', strtotime("today -$i days")) . '.log'; if (!is_file($f)) continue;
+    foreach (file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $l) { $j = json_decode($l, true); if ($j && $j['t'] >= $from && ($site === 'all' || $j['h'] === $site)) $rows[] = $j; }
+  }
+  $hourly = $range === '24h'; $buckets = [];
+  if ($hourly) { for ($i = 23; $i >= 0; $i--) { $t = strtotime(date('Y-m-d H:00:00', $now - $i * 3600)); $buckets[$t] = ['t' => $t, 'views' => 0, 'vis' => []]; } }
+  else { for ($i = $days - 1; $i >= 0; $i--) { $t = strtotime("today -$i days"); $buckets[$t] = ['t' => $t, 'views' => 0, 'vis' => []]; } }
+  $pages = $refs = $dev = $os = $br = $sites = []; $online = []; $feed = []; $uniqDay = [];
+  foreach ($rows as $r) {
+    if ($r['k'] === 'p') { if ($r['t'] > $now - 300) $online[$r['v']] = 1; continue; }
+    if ($r['t'] > $now - 300) $online[$r['v']] = 1;
+    $bt = $hourly ? strtotime(date('Y-m-d H:00:00', $r['t'])) : strtotime(date('Y-m-d', $r['t']));
+    if (!isset($buckets[$bt])) continue;
+    $buckets[$bt]['views']++; $buckets[$bt]['vis'][$r['v']] = 1;
+    $pk = ($site === 'all' ? $r['h'] : '') . $r['p']; $pages[$pk] = ($pages[$pk] ?? 0) + 1;
+    $refs[$r['r']] = ($refs[$r['r']] ?? 0) + 1; $dev[$r['d']] = ($dev[$r['d']] ?? 0) + 1; $os[$r['o']] = ($os[$r['o']] ?? 0) + 1; $br[$r['b']] = ($br[$r['b']] ?? 0) + 1;
+    $sites[$r['h']]['views'] = ($sites[$r['h']]['views'] ?? 0) + 1; $sites[$r['h']]['vis'][$r['v'] . date('d', $r['t'])] = 1;
+    $uniqDay[date('Y-m-d', $r['t']) . $r['v']] = 1;
+    $feed[] = ['t' => $r['t'], 'h' => $r['h'], 'p' => $r['p'], 'r' => $r['r'], 'd' => $r['d']];
+  }
+  $series = []; $tv = 0; $tw = 0;
+  foreach ($buckets as $b) { $series[] = ['t' => $b['t'], 'views' => $b['views'], 'visitors' => count($b['vis'])]; $tw += $b['views']; }
+  $tv = $hourly ? count($uniqDay) : array_sum(array_column($series, 'visitors'));
+  arsort($pages); arsort($refs); arsort($dev); arsort($os); arsort($br);
+  $topN = fn($a, $n) => array_map(fn($k, $v) => ['k' => $k, 'n' => $v], array_slice(array_keys($a), 0, $n), array_slice(array_values($a), 0, $n));
+  $sl = []; foreach ($sites as $h => $s) $sl[] = ['host' => $h, 'views' => $s['views'], 'visitors' => count($s['vis'])]; usort($sl, fn($x, $y) => $y['views'] <=> $x['views']);
+  usort($feed, fn($x, $y) => $y['t'] <=> $x['t']);
+  $res = ['series' => $series, 'totals' => ['views' => $tw, 'visitors' => $tv, 'online' => count($online)], 'pages' => $topN($pages, 10), 'refs' => $topN($refs, 8),
+          'devices' => $topN($dev, 3), 'os' => $topN($os, 6), 'browsers' => $topN($br, 6), 'sites' => $sl, 'feed' => array_slice($feed, 0, 25), 'hourly' => $hourly, 'since' => $from];
+  cache_put($ck, $res); return $res;
+}
+
+/* ================= Inbox ================= */
+function inbox_all(): array {
+  $items = []; foreach (glob(ddir('inbox') . '/*.json') ?: [] as $f) { $j = json_decode((string)file_get_contents($f), true); if ($j) $items[] = $j; }
+  usort($items, fn($a, $b) => strcmp($b['id'], $a['id'])); return $items;
+}
+function item_path(string $id): string { if (!preg_match('/^\d{14}-[a-f0-9]{6}$/', $id)) fail('Ungültige ID.'); return ddir('inbox') . "/$id.json"; }
+function item_load(string $id): array { $f = item_path($id); if (!is_file($f)) fail('Nicht gefunden.', 404); return json_decode((string)file_get_contents($f), true); }
+function item_save(array $it): void { file_put_contents(item_path($it['id']), json_encode($it, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX); }
+const STATUSES = ['new', 'accepted', 'declined', 'replied', 'quote', 'running', 'done', 'archived'];
+
+/* ================= Social ================= */
+function num_parse(string $s): ?int {
+  if (!preg_match('/(\d[\d.,]*)\s*(Mio\.?|Mrd\.?|Tsd\.?|[KkMm])?/u', $s, $m)) return null;
+  $u = strtolower(rtrim($m[2] ?? '', '.'));
+  if ($u === '') return (int)str_replace([',', '.'], '', $m[1]);
+  $mult = ['k' => 1e3, 'tsd' => 1e3, 'm' => 1e6, 'mio' => 1e6, 'mrd' => 1e9][$u] ?? 1;
+  return (int)round((float)str_replace(',', '.', $m[1]) * $mult);
+}
+function social_store(?array $set = null): array { $f = ddir() . '/social.json'; $d = is_file($f) ? (json_decode((string)file_get_contents($f), true) ?: []) : []; if ($set !== null) { $d = array_replace_recursive($d, $set); file_put_contents($f, json_encode($d, JSON_UNESCAPED_UNICODE), LOCK_EX); } return $d; }
+
+function yt_fetch(): array {
+  $key = cfg('yt_api_key'); $handle = cfg('yt_handle'); $out = ['handle' => $handle, 'url' => "https://www.youtube.com/@$handle", 'configured' => (bool)$key];
+  if ($key) {
+    [$c, $r] = curl_get('https://www.googleapis.com/youtube/v3/channels?part=statistics,snippet,contentDetails&forHandle=' . urlencode($handle) . '&key=' . urlencode($key));
+    $j = json_decode($r, true); $ch = $j['items'][0] ?? null;
+    if (!$ch) return $out + ['error' => $j['error']['message'] ?? 'Kanal nicht gefunden (API-Key prüfen).'];
+    $st = $ch['statistics']; $out += ['source' => 'api', 'title' => $ch['snippet']['title'], 'thumb' => $ch['snippet']['thumbnails']['default']['url'] ?? '', 'subs' => (int)$st['subscriberCount'], 'views' => (int)$st['viewCount'], 'videos' => (int)$st['videoCount']];
+    $up = $ch['contentDetails']['relatedPlaylists']['uploads'] ?? null; $cid = $ch['id'];
+    if ($up) { [$c2, $r2] = curl_get('https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=6&playlistId=' . $up . '&key=' . urlencode($key)); $pl = json_decode($r2, true)['items'] ?? [];
+      $ids = array_map(fn($i) => $i['snippet']['resourceId']['videoId'], $pl);
+      $vs = []; if ($ids) { [$c3, $r3] = curl_get('https://www.googleapis.com/youtube/v3/videos?part=statistics&id=' . implode(',', $ids) . '&key=' . urlencode($key)); foreach ((json_decode($r3, true)['items'] ?? []) as $v) $vs[$v['id']] = $v['statistics']; }
+      $out['latest'] = array_map(fn($i) => ['id' => $i['snippet']['resourceId']['videoId'], 'title' => $i['snippet']['title'], 'at' => $i['snippet']['publishedAt'], 'thumb' => $i['snippet']['thumbnails']['medium']['url'] ?? '', 'views' => (int)($vs[$i['snippet']['resourceId']['videoId']]['viewCount'] ?? 0), 'likes' => (int)($vs[$i['snippet']['resourceId']['videoId']]['likeCount'] ?? 0)], $pl); }
+    [$c4, $r4] = curl_get('https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&allThreadsRelatedToChannelId=' . $cid . '&order=time&maxResults=20&textFormat=plainText&key=' . urlencode($key));
+    $cm = json_decode($r4, true);
+    if (isset($cm['items'])) $out['comments'] = array_map(fn($i) => ['author' => $i['snippet']['topLevelComment']['snippet']['authorDisplayName'], 'img' => $i['snippet']['topLevelComment']['snippet']['authorProfileImageUrl'] ?? '', 'text' => mb_substr($i['snippet']['topLevelComment']['snippet']['textDisplay'], 0, 400), 'likes' => (int)$i['snippet']['topLevelComment']['snippet']['likeCount'], 'at' => $i['snippet']['topLevelComment']['snippet']['publishedAt'], 'video' => $i['snippet']['videoId'] ?? '', 'url' => 'https://www.youtube.com/watch?v=' . ($i['snippet']['videoId'] ?? '') . '&lc=' . $i['id']], $cm['items']);
+    else $out['comments_error'] = $cm['error']['message'] ?? 'Kommentare nicht abrufbar.';
+    return $out;
+  }
+  // ohne Key: Abonnentenzahl aus der öffentlichen Kanalseite (Best Effort)
+  [$c, $r] = curl_get("https://www.youtube.com/@$handle", ['Cookie: CONSENT=YES+1; SOCS=CAI', 'Accept-Language: de-DE,de;q=0.9'], 10);
+  if ($c === 200 && preg_match('/"subscriberCountText":\{[^}]*?"simpleText":"([^"]+)"/', $r, $m) || preg_match('/([\d.,]+\s?(?:Mio\.|Tsd\.|[KM])?)\s*(?:Abonnenten|subscribers)/u', $r, $m)) {
+    $out += ['source' => 'scrape', 'subs' => num_parse($m[1])]; if (preg_match('/<meta property="og:title" content="([^"]+)"/', $r, $t)) $out['title'] = html_entity_decode($t[1]);
+    if (preg_match('/<meta property="og:image" content="([^"]+)"/', $r, $t)) $out['thumb'] = $t[1];
+    return $out + ['note' => 'Kommentare & Videostatistik brauchen einen YouTube-API-Key (kostenlos).'];
+  }
+  return $out + ['error' => 'Abonnentenzahl nicht abrufbar – YouTube-API-Key eintragen.'];
+}
+function ig_fetch(): array {
+  $u = cfg('ig_user'); $out = ['user' => $u, 'url' => "https://www.instagram.com/$u/"]; $saved = social_store()['ig_manual'] ?? null;
+  if (cfg('ig_token') && cfg('ig_user_id')) {
+    [$c, $r] = curl_get('https://graph.facebook.com/v21.0/' . cfg('ig_user_id') . '?fields=followers_count,follows_count,media_count,username,profile_picture_url&access_token=' . urlencode(cfg('ig_token')));
+    $j = json_decode($r, true); if (isset($j['followers_count'])) return $out + ['source' => 'api', 'followers' => (int)$j['followers_count'], 'following' => (int)$j['follows_count'], 'posts' => (int)$j['media_count'], 'thumb' => $j['profile_picture_url'] ?? ''];
+    $out['error'] = $j['error']['message'] ?? 'Graph-API-Fehler';
+  }
+  [$c, $r] = curl_get('https://i.instagram.com/api/v1/users/web_profile_info/?username=' . urlencode($u), ['x-ig-app-id: 936619743392459', 'Accept: application/json'], 8);
+  $j = $c === 200 ? json_decode($r, true) : null; $us = $j['data']['user'] ?? null;
+  if ($us) return $out + ['source' => 'public', 'followers' => (int)$us['edge_followed_by']['count'], 'following' => (int)$us['edge_follow']['count'], 'posts' => (int)$us['edge_owner_to_timeline_media']['count'], 'thumb' => $us['profile_pic_url'] ?? ''];
+  if ($saved) return $out + ['source' => 'manual'] + $saved;
+  return $out + ['error' => $out['error'] ?? 'Instagram blockt automatische Abfragen – Zahl manuell eintragen oder Graph-API verbinden.'];
+}
+function social_get(bool $force): array {
+  $s = social_store(); $now = time(); $res = [];
+  if (!$force && isset($s['yt']['_t']) && $s['yt']['_t'] > $now - 900) $res['youtube'] = $s['yt']; else { $y = yt_fetch(); $y['_t'] = $now; if (isset($y['subs']) || !isset($s['yt'])) social_store(['yt' => $y]); else $y = $s['yt'] + ['stale' => true]; $res['youtube'] = $y; }
+  if (!$force && isset($s['ig']['_t']) && $s['ig']['_t'] > $now - 1800) $res['instagram'] = $s['ig']; else { $i = ig_fetch(); $i['_t'] = $now; if (isset($i['followers']) || !isset($s['ig'])) social_store(['ig' => $i]); else $i = $s['ig'] + ['stale' => true]; $res['instagram'] = $i; }
+  return $res;
+}
+
+/* ================= Health ================= */
+function health(): array {
+  if ($c = cache_get('health', 300)) return $c;
+  $mh = curl_multi_init(); $hs = [];
+  foreach (cfg('sites') as $h) { $ch = curl_init("https://$h/"); curl_setopt_array($ch, [CURLOPT_NOBODY => 1, CURLOPT_RETURNTRANSFER => 1, CURLOPT_TIMEOUT => 10, CURLOPT_CERTINFO => 1, CURLOPT_FOLLOWLOCATION => 0, CURLOPT_USERAGENT => 'UB-Health']); curl_multi_add_handle($mh, $ch); $hs[$h] = $ch; }
+  do { curl_multi_exec($mh, $run); curl_multi_select($mh, 1); } while ($run > 0);
+  $res = [];
+  foreach ($hs as $h => $ch) {
+    $ssl = curl_getinfo($ch, CURLINFO_SSL_VERIFYRESULT); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $ms = (int)round(curl_getinfo($ch, CURLINFO_TOTAL_TIME) * 1000); $days = null;
+    foreach (curl_getinfo($ch, CURLINFO_CERTINFO)[0] ?? [] as $k => $v) if (stripos($k, 'Expire') === 0) { $t = strtotime((string)$v); if ($t) $days = (int)floor(($t - time()) / 86400); }
+    $res[] = ['host' => $h, 'https' => $ssl === 0 && $code > 0, 'code' => $code, 'ms' => $ms, 'days' => $days, 'err' => curl_error($ch)];
+    curl_multi_remove_handle($mh, $ch); curl_close($ch);
+  }
+  curl_multi_close($mh); cache_put('health', $res); return $res;
+}
+
+/* ================= Router ================= */
+switch ($a) {
+  case 'me': out(['ok' => true, 'user' => $user, 'sites' => cfg('sites'), 'mail_from' => cfg('mail_reply_from')]);
+  case 'stats':
+    $site = clip($in['site'] ?? 'all', 80); if ($site !== 'all' && !in_array($site, cfg('sites'), true)) fail('Unbekannte Seite.');
+    $range = in_array($in['range'] ?? '', ['24h', '7d', '30d'], true) ? $in['range'] : '7d';
+    out(['ok' => true] + stats($site, $range));
+  case 'inbox':
+    $items = inbox_all(); $counts = [];
+    foreach ($items as $i) { $counts[$i['type']]['all'] = ($counts[$i['type']]['all'] ?? 0) + 1; $counts[$i['type']][$i['status']] = ($counts[$i['type']][$i['status']] ?? 0) + 1; }
+    out(['ok' => true, 'items' => array_slice($items, 0, 300), 'counts' => $counts]);
+  case 'item_update':
+    $it = item_load((string)($in['id'] ?? ''));
+    if (isset($in['status'])) { if (!in_array($in['status'], STATUSES, true)) fail('Ungültiger Status.'); $it['status'] = $in['status']; }
+    if (isset($in['note'])) $it['note'] = clip($in['note'], 2000);
+    item_save($it); out(['ok' => true, 'item' => $it]);
+  case 'item_delete':
+    $f = item_path((string)($in['id'] ?? '')); if (is_file($f)) unlink($f); out(['ok' => true]);
+  case 'send_mail':
+    $to = clip($in['to'] ?? '', 160); $sub = clip($in['subject'] ?? '', 200); $body = clip($in['body'] ?? '', 10000);
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) fail('Empfänger-Adresse ungültig.'); if ($sub === '' || $body === '') fail('Betreff und Text fehlen.');
+    if (!rate('mail|' . $user['login'], 40, 3600)) fail('Mail-Limit (40/Std.) erreicht.', 429);
+    $sig = "\n\n—\nUNIQUEBABY\nsupport@uniquebaby.de · uniquebaby.de";
+    $ok = send_mail($to, $sub, $body . $sig, cfg('mail_reply_from'), cfg('mail_reply_name'), cfg('mail_reply_from'));
+    if (!$ok) fail('Der Server konnte die Mail nicht absenden.', 502);
+    if (!empty($in['id'])) { $it = item_load((string)$in['id']); $it['thread'][] = ['t' => date('c'), 'dir' => 'out', 'subject' => $sub, 'body' => $body];
+      if (!empty($in['status']) && in_array($in['status'], STATUSES, true)) $it['status'] = $in['status']; item_save($it); out(['ok' => true, 'item' => $it]); }
+    out(['ok' => true]);
+  case 'social': out(['ok' => true] + social_get(!empty($in['force'])));
+  case 'social_set':
+    $f = max(0, (int)($in['followers'] ?? 0)); social_store(['ig_manual' => ['followers' => $f, 'following' => max(0, (int)($in['following'] ?? 0)), 'posts' => max(0, (int)($in['posts'] ?? 0)), 'set' => date('c')], 'ig' => ['_t' => 0]]);
+    out(['ok' => true]);
+  case 'health': out(['ok' => true, 'sites' => health()]);
+  case 'selfcookie': out(['ok' => true]);
+  default: fail('Unbekannte Aktion.', 404);
+}
