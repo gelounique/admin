@@ -1,5 +1,6 @@
 import { render, renderAlias, PLATFORMS } from './render.js';
 import * as L from './lib.js';
+import { makeDash } from './dash.js';
 const { GH, OWNER, DATA, ROOT_DOMAIN, PAGES_IPS } = L;
 
 /* ================= Helfer ================= */
@@ -48,6 +49,7 @@ async function login(email, pw, tokIn) {
   if (!u || !(await L.verifyPw(pw, u.hash))) throw new Error('E-Mail oder Passwort stimmt nicht.');
   if (!vault) localStorage.setItem(vkey(email), JSON.stringify(await L.seal(pw, token)));
   S.gh = gh; S.user = { email, name: u.name, role: u.role }; fails = 0; resetIdle();
+  try { if (!/(^|; )ub_self=/.test(document.cookie)) document.cookie = 'ub_self=1; domain=.uniquebaby.de; path=/; max-age=31536000; SameSite=Lax; Secure'; } catch (e) { }
 }
 
 function loginView(msg) {
@@ -73,18 +75,13 @@ function loginView(msg) {
 }
 
 /* ================= Shell + Router ================= */
-function shell(active, ...content) {
-  const nav = [['#/', 'Releases', 'r'], ['#/sites', 'Seiten', 's'], ['#/activity', 'Aktivität', 'a']]; if (can('users')) nav.splice(1, 0, ['#/users', 'Benutzer', 'u']);
-  return h('div', {},
-    h('header', { class: 'top' }, h('a', { class: 'brand', href: '#/' }, h('img', { src: '/a/ub-small.png', alt: '' }), h('b', 'admin')),
-      h('nav', { class: 'nav' }, nav.map(n => h('a', { href: n[0], class: n[2] === active ? 'on' : '' }, n[1]))),
-      h('div', { class: 'who' }, h('small', S.user.name + ' · ' + ROLES[S.user.role]), h('button', { class: 'btn sm', onclick: pwModal }, 'Passwort'), h('button', { class: 'btn sm', onclick: () => logout() }, 'Logout'))),
-    h('main', { class: 'wrap' }, content));
-}
+function shell(active, ...content) { return D.layout(active, ...content); }
 const app = $('#app');
 function mount(el) { app.replaceChildren(el); scrollTo(0, 0); }
+const D = makeDash({ h, S, toast, modal, copy, ago, mount, can, route: () => route(), logout: m => logout(m), pwModal: () => pwModal() });
 async function route() {
   if (!S.user) return;
+  D.clearTimers();
   const hs = location.hash.replace(/^#\/?/, '').split('/');
   try {
     if (hs[0] === 'edit' && hs[1]) return await editView(hs[1], false);
@@ -92,8 +89,13 @@ async function route() {
     if (hs[0] === 'users' && can('users')) return await usersView();
     if (hs[0] === 'sites') return await sitesView();
     if (hs[0] === 'activity') return await activityView();
-    return await dashView();
-  } catch (e) { mount(shell('r', h('div', { class: 'card' }, h('h2', 'Fehler'), h('p', { class: 'sub' }, e.message || String(e))))); console.error(e); }
+    if (hs[0] === 'releases') return await dashView();
+    if (hs[0] === 'inbox') return await D.inbox(hs[1] || null);
+    if (hs[0] === 'social') return await D.social();
+    if (hs[0] === 'mail') return D.mail();
+    if (hs[0] === 'settings') return await D.settings();
+    return await D.overview();
+  } catch (e) { mount(shell('o', h('div', { class: 'card' }, h('h2', 'Fehler'), h('p', { class: 'sub' }, e.message || String(e)), h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn', onclick: () => route() }, 'Nochmal versuchen'))))); console.error(e); }
 }
 addEventListener('hashchange', route);
 async function boot(msg) {
@@ -154,7 +156,7 @@ const defRel = () => ({ slug: '', domain: '', aliases: [], title: '', artists: [
 async function editView(slug, isNew) {
   mount(shell('r', h('div', { class: 'card' }, 'Lade …')));
   const reg = await loadReg();
-  if (isNew) { if (!can('create')) return location.hash = '#/'; E = { slug: null, entry: null, rel: defRel(), stage: { html: S.tpl.clean.html, css: S.tpl.clean.css, js: S.tpl.clean.js }, media: new Map(), del: new Set(), isNew: true, dirty: false }; }
+  if (isNew) { if (!can('create')) return location.hash = '#/releases'; E = { slug: null, entry: null, rel: defRel(), stage: { html: S.tpl.clean.html, css: S.tpl.clean.css, js: S.tpl.clean.js }, media: new Map(), del: new Set(), isNew: true, dirty: false }; }
   else {
     const entry = reg.releases.find(r => r.slug === slug); if (!entry) throw new Error('Release nicht gefunden.');
     const g = f => S.gh.text(DATA, `releases/${slug}/${f}`);
@@ -241,7 +243,7 @@ async function editView(slug, isNew) {
   new ResizeObserver(fit).observe(pv);
   const ogBtn = h('button', { type: 'button', class: 'btn sm', onclick: async () => { const b = await ogBlob(); const u = URL.createObjectURL(b); modal('Link-Vorschau (1200×630)', h('img', { src: u, style: 'width:100%;border-radius:14px;margin-top:12px' }), [h('button', { class: 'btn', onclick: e => e.target.closest('.modal').remove() }, 'Schließen')]); } }, 'Link-Vorschau');
   const pubBtn = h('button', { class: 'btn pri', onclick: publish }, E.isNew ? 'Anlegen & veröffentlichen' : 'Veröffentlichen');
-  const pvCol = h('aside', { class: 'pvcol' }, h('div', { class: 'row', style: 'margin-bottom:12px' }, devSeg, h('div', { class: 'sp' }), ogBtn), pv, ro ? h('div', { class: 'note', style: 'margin-top:12px' }, 'Nur Ansicht – deine Rolle (Viewer) darf nichts ändern.') : h('div', { class: 'row', style: 'margin-top:14px' }, pubBtn, h('a', { class: 'btn', href: '#/' }, 'Zurück')));
+  const pvCol = h('aside', { class: 'pvcol' }, h('div', { class: 'row', style: 'margin-bottom:12px' }, devSeg, h('div', { class: 'sp' }), ogBtn), pv, ro ? h('div', { class: 'note', style: 'margin-top:12px' }, 'Nur Ansicht – deine Rolle (Viewer) darf nichts ändern.') : h('div', { class: 'row', style: 'margin-top:14px' }, pubBtn, h('a', { class: 'btn', href: '#/releases' }, 'Zurück')));
 
   mount(shell('r', h('div', { class: 'head' }, h('div', {}, h1(E.isNew ? 'Neuer Release' : R.title || E.slug), h('p', { class: 'sub' }, E.isNew ? 'Subdomain, Titel, Links & Hintergrund – Live-Vorschau rechts.' : R.domain))), h('div', { class: 'ed' + (ro ? ' ro' : '') }, h('div', {}, secContent, secVis, secPl, secBg, secStage, secDom), pvCol)));
   fit(); refresh();
@@ -412,3 +414,4 @@ async function activityView() {
 }
 
 boot();
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => { }));

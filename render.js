@@ -85,6 +85,7 @@ ${date}
 <footer class="sl-f"><div class="sl-f-in"><div class="sl-f-l"><img src="/a/uniquebaby.png" alt="UNIQUEBABY" width="124" height="15"><span>© UNIQUEBABY 2026</span></div><nav aria-label="Rechtliches"><a href="https://uniquebaby.de/kontakt">Kontakt</a><a href="https://uniquebaby.de/impressum">Impressum</a><a href="https://uniquebaby.de/datenschutz">Datenschutz</a></nav></div></footer>
 <script>window.SL=${JSON.stringify(sl)};</script>
 <script src="/a/frame.js?v=${rel.v || 1}" defer></script>
+<script src="https://uniquebaby.de/api/t.js" defer></script>
 <script src="/a/stage.js?v=${rel.v || 1}" defer></script>
 </body>
 </html>
