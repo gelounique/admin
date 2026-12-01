@@ -1,0 +1,22 @@
+<?php
+// Cookiefreier Seitenaufruf-Zähler. Keine IP, keine Cookies, Besucher-ID = täglich wechselnder Hash.
+require __DIR__ . '/_lib.php';
+cors();
+$ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
+if (is_bot($ua)) { http_response_code(204); exit; }
+$in = body_json();
+$host = strtolower(clip($in['h'] ?? '', 80));
+if (!preg_match('/^([a-z0-9-]+\.)*uniquebaby\.de$/', $host)) { http_response_code(204); exit; }
+$path = clip($in['p'] ?? '/', 200); $path = '/' . ltrim(preg_replace('/[?#].*$/', '', $path), '/');
+$path = preg_replace('#/index\.html$#', '/', $path); if (strlen($path) > 1) $path = rtrim($path, '/');
+$ref = 'direkt'; $r = clip($in['r'] ?? '', 300);
+if ($r !== '') { $rh = strtolower((string)parse_url($r, PHP_URL_HOST)); $rh = preg_replace('/^(www|m|l)\./', '', $rh);
+  if ($rh !== '' && !preg_match('/(^|\.)uniquebaby\.de$/', $rh)) $ref = $rh; elseif ($rh !== '') $ref = 'intern'; }
+[$dev, $os, $br] = ua_info($ua);
+$kind = in_array($in['k'] ?? '', ['p', 'c'], true) ? $in['k'] : 'v';
+$x = '';
+if ($kind === 'c') { $x = strtolower(preg_replace('/^www\./', '', (string)parse_url(clip($in['x'] ?? '', 300), PHP_URL_HOST))); if ($x === '' || preg_match('/(^|\.)uniquebaby\.de$/', $x)) { http_response_code(204); exit; } }
+$line = json_encode(['t' => time(), 'k' => $kind, 'x' => $x, 'h' => $host, 'p' => $path, 'v' => vid(), 'r' => $ref, 'd' => $dev, 'o' => $os, 'b' => $br], JSON_UNESCAPED_UNICODE);
+@file_put_contents(ddir('hits') . '/' . date('Y-m-d') . '.log', $line . "\n", FILE_APPEND | LOCK_EX);
+gc_rate();
+http_response_code(204);

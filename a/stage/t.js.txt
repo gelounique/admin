@@ -1,0 +1,20 @@
+/* UNIQUEBABY – cookiefreier Zähler. Eigene Besuche (Cookie ub_self) und "Do Not Track" werden nicht gezählt.
+   Zählt außerdem Klicks auf externe Links (nur Ziel-Domain, z. B. open.spotify.com – nie Personen). */
+(function () {
+  try {
+    if (/(^|; )ub_self=1/.test(document.cookie) || navigator.doNotTrack === '1' || location.hostname === 'localhost') return;
+    var u = 'https://uniquebaby.de/api/hit.php';
+    function send(k, x) {
+      var d = JSON.stringify({ h: location.hostname, p: location.pathname, r: document.referrer, k: k, x: x || '' });
+      if (navigator.sendBeacon) navigator.sendBeacon(u, new Blob([d], { type: 'text/plain' }));
+      else fetch(u, { method: 'POST', body: d, mode: 'no-cors', keepalive: true });
+    }
+    send('v');
+    var n = 0, iv = setInterval(function () { if (document.visibilityState === 'visible' && ++n <= 40) send('p'); if (n > 40) clearInterval(iv); }, 45000);
+    document.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+      if (!a) return;
+      try { var l = new URL(a.href, location.href); if (/^https?:$/.test(l.protocol) && !/(^|\.)uniquebaby\.de$/.test(l.hostname)) send('c', l.href); } catch (x) { }
+    }, true);
+  } catch (e) { }
+})();

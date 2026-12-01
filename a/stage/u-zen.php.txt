@@ -1,0 +1,232 @@
+<?php
+// UNIQUEBABY Zentrale – zusätzliche Admin-Aktionen (Sammlungen, Uploads, Newsletter, Downloads, Backup, Einstellungen)
+// Wird aus admin.php eingebunden (nach auth()).
+
+const COL_KEYS = [
+  'projects' => ['title', 'kind', 'status', 'customer', 'email', 'price', 'deadline', 'notes', 'tasks', 'links', 'videoUrl', 'clientNote', 'wishes', 'approved', 'token', 'srcId', 'created'],
+  'events'   => ['title', 'start', 'end', 'place', 'note', 'kind'],
+  'money'    => ['kind', 'date', 'title', 'amount', 'cat', 'receipt', 'projectId'],
+  'machines' => ['name', 'buy', 'buyDate', 'sell', 'sellDate', 'status', 'fees', 'note', 'img'],
+  'ideas'    => ['text', 'link', 'imgs', 'done', 'tag', 'created'],
+  'todos'    => ['text', 'due', 'done', 'created'],
+];
+function clean_val($v, int $depth = 0) {
+  if (is_string($v)) return mb_substr(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $v), 0, 8000);
+  if (is_int($v) || is_float($v) || is_bool($v) || $v === null) return $v;
+  if (is_array($v) && $depth < 3) { $o = []; $n = 0; foreach ($v as $k => $x) { if (++$n > 200) break; $o[is_int($k) ? $k : mb_substr((string)$k, 0, 40)] = clean_val($x, $depth + 1); } return $o; }
+  return null;
+}
+function file_sig(string $f): string { return substr(hash_hmac('sha256', $f, salt()), 0, 16); }
+function file_url(string $f): string { return 'https://uniquebaby.de/api/file.php?f=' . rawurlencode($f) . '&s=' . file_sig($f); }
+function with_urls(array $rows): array {
+  foreach ($rows as &$r) {
+    foreach (['receipt', 'img'] as $k) if (!empty($r[$k]) && is_string($r[$k])) $r[$k . 'Url'] = file_url($r[$k]);
+    if (!empty($r['imgs']) && is_array($r['imgs'])) $r['imgUrls'] = array_map('file_url', array_filter($r['imgs'], 'is_string'));
+  } return $rows;
+}
+function multi_get(array $urls, array $hdr, int $t = 12): array {
+  $mh = curl_multi_init(); $hs = [];
+  foreach ($urls as $k => $u) { $ch = curl_init($u); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => 1, CURLOPT_TIMEOUT => $t, CURLOPT_HTTPHEADER => $hdr]); curl_multi_add_handle($mh, $ch); $hs[$k] = $ch; }
+  do { $st = curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 1); } while ($run && $st === CURLM_OK);
+  $out = []; foreach ($hs as $k => $ch) { $out[$k] = [(int)curl_getinfo($ch, CURLINFO_HTTP_CODE), (string)curl_multi_getcontent($ch)]; curl_multi_remove_handle($mh, $ch); curl_close($ch); }
+  curl_multi_close($mh); return $out;
+}
+
+/* ---------- Newsletter-Abonnenten ---------- */
+function subs_read(): array { $f = ddir('news') . '/subs.json'; $d = is_file($f) ? json_decode((string)file_get_contents($f), true) : []; return is_array($d) ? $d : []; }
+function subs_write(array $s): void { file_put_contents(ddir('news') . '/subs.json', json_encode(array_values($s), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX); }
+function camps_read(): array { $f = ddir('news') . '/campaigns.json'; $d = is_file($f) ? json_decode((string)file_get_contents($f), true) : []; return is_array($d) ? $d : []; }
+function camps_write(array $s): void { file_put_contents(ddir('news') . '/campaigns.json', json_encode(array_values($s), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX); }
+function unsub_url(string $tok): string { return 'https://uniquebaby.de/api/news.php?a=unsub&t=' . $tok; }
+function news_footer(array $sub, string $why): array {
+  $u = unsub_url($sub['token']);
+  $imp = 'MARES Projects GmbH · Gneisenaustr. 11–13 · 75177 Pforzheim · uniquebaby.de/impressum';
+  $html = '<div style="font-family:\'Helvetica Neue\',Helvetica,Arial,sans-serif;font-size:11px;line-height:17px;color:#85858d;margin-top:22px;max-width:520px">' . htmlspecialchars($why) . ' <a href="' . $u . '" style="color:#85858d;text-decoration:underline">Abmelden</a><br>' . htmlspecialchars($imp) . '</div>';
+  return [$html, "$why Abmelden: $u\n$imp"];
+}
+function news_send_one(array $camp, array $sub, string $name): array {
+  $why = ($sub['tags'] ?? []) && in_array('beta', $sub['tags'], true) && ($camp['audience'] ?? '') === 'beta'
+    ? 'Du bekommst diese Mail, weil du als Beta-Tester angenommen wurdest.' : 'Du bekommst diese Mail, weil du dich für den UNIQUEBABY Newsletter eingetragen hast.';
+  [$fh, $ft] = news_footer($sub, $why);
+  $u = unsub_url($sub['token']);
+  return mail_send(['to' => $sub['email'], 'subject' => $camp['subject'], 'text' => $camp['body'], 'name' => $name, 'account' => 'news', 'footer_html' => $fh, 'footer_text' => $ft,
+    'replyTo' => cfg('mail_reply_from'), 'headers' => ["List-Unsubscribe: <$u>", 'List-Unsubscribe-Post: List-Unsubscribe=One-Click', 'Precedence: bulk']]);
+}
+function news_batch(string $cid, string $name, int $max = 12): array {
+  $camps = camps_read(); $subs = subs_read(); $idx = null;
+  foreach ($camps as $i => $c) if ($c['id'] === $cid) $idx = $i;
+  if ($idx === null) fail('Kampagne nicht gefunden.', 404);
+  $c = &$camps[$idx]; $by = []; foreach ($subs as $s) $by[$s['id']] = $s; $n = 0;
+  while ($c['queue'] && $n < $max) {
+    $sid = array_shift($c['queue']); $s = $by[$sid] ?? null; $n++;
+    if (!$s || $s['status'] !== 'active') { $c['skipped'] = ($c['skipped'] ?? 0) + 1; continue; }
+    [$ok, $err] = news_send_one($c, $s, $c['by'] ?? $name);
+    if ($ok) $c['sent']++; else { $c['failed']++; $c['lastError'] = $err; }
+  }
+  if (!$c['queue']) { $c['status'] = 'done'; $c['finished'] = date('c'); }
+  $res = $c; camps_write($camps); return $res;
+}
+
+/* ---------- Router ---------- */
+function zen_route(string $a, array $in, array $user): void {
+  switch ($a) {
+    /* Einstellungen */
+    case 'settings_get': {
+      $s = zset(); $pub = $s;
+      foreach (['smtp_news', 'smtp_support'] as $k) if (isset($pub[$k])) { $pub[$k] = ['user' => $pub[$k]['user'] ?? '', 'hasPass' => !empty($pub[$k]['pass'])]; }
+      $pub['sig_default_html'] = (string)@file_get_contents(__DIR__ . '/sig/default.html');
+      $pub['ics_url'] = 'https://uniquebaby.de/api/cal.php?k=' . $s['ics_key'];
+      $pub['ntfy_url'] = 'https://ntfy.sh/' . $s['ntfy_topic'];
+      out(['ok' => true, 'settings' => $pub]);
+    }
+    case 'settings_set': {
+      $p = [];
+      foreach (['signature_html', 'signature_text'] as $k) if (array_key_exists($k, $in)) $p[$k] = mb_substr((string)$in[$k], 0, 60000);
+      foreach (['release_label', 'release_date', 'news_from', 'smtp_host'] as $k) if (array_key_exists($k, $in)) $p[$k] = clip($in[$k], 120);
+      if (!empty($in['news_from']) && !filter_var($in['news_from'], FILTER_VALIDATE_EMAIL)) fail('Newsletter-Absender ungültig.');
+      $S = zset();
+      if (!empty($in['smtp_news_user']) || !empty($in['smtp_news_pass'])) {
+        $acc = $S['smtp_news'] ?? [];
+        if (isset($in['smtp_news_user'])) $acc['user'] = clip($in['smtp_news_user'], 160);
+        if (!empty($in['smtp_news_pass'])) $acc['pass'] = (string)$in['smtp_news_pass'];
+        $p['smtp_news'] = $acc;
+      }
+      if (!empty($in['regen_ics'])) $p['ics_key'] = bin2hex(random_bytes(10));
+      zset($p); out(['ok' => true]);
+    }
+    case 'ntfy_test': ntfy('UNIQUEBABY Zentrale', 'Test: Push funktioniert. 🤝', 'https://admin.uniquebaby.de/'); out(['ok' => true]);
+    case 'smtp_test': {
+      $to = clip($in['to'] ?? '', 160); if (!filter_var($to, FILTER_VALIDATE_EMAIL)) fail('Adresse ungültig.');
+      [$ok, $err] = mail_send(['to' => $to, 'subject' => 'Test aus der UNIQUEBABY Zentrale', 'text' => "Wenn du das liest, funktioniert der Versand.\n\nKonto: " . clip($in['account'] ?? 'news', 10), 'name' => clip($in['name'] ?? '', 80), 'account' => ($in['account'] ?? 'news') === 'support' ? 'support' : 'news']);
+      if (!$ok) fail('Versand fehlgeschlagen: ' . $err, 502); out(['ok' => true]);
+    }
+
+    /* Mail aus dem Panel (immer mit Signatur + Absendername) */
+    case 'send_mail2': {
+      $to = clip($in['to'] ?? '', 160); $sub = clip($in['subject'] ?? '', 200); $body = clip($in['body'] ?? '', 20000);
+      if (!filter_var($to, FILTER_VALIDATE_EMAIL)) fail('Empfänger-Adresse ungültig.'); if ($sub === '' || $body === '') fail('Betreff und Text fehlen.');
+      if (!rate('mail|' . $user['login'], 40, 3600)) fail('Mail-Limit (40/Std.) erreicht.', 429);
+      $name = clip($in['name'] ?? '', 80);
+      [$ok, $err] = mail_send(['to' => $to, 'subject' => $sub, 'text' => $body, 'name' => $name, 'replyTo' => cfg('mail_reply_from')]);
+      if (!$ok) fail('Der Server konnte die Mail nicht absenden. ' . $err, 502);
+      if (!empty($in['id'])) { $it = item_load((string)$in['id']); $it['thread'][] = ['t' => date('c'), 'dir' => 'out', 'subject' => $sub, 'body' => $body, 'by' => $name];
+        if (!empty($in['status']) && in_array($in['status'], STATUSES, true)) $it['status'] = $in['status']; item_save($it); out(['ok' => true, 'item' => $it]); }
+      out(['ok' => true]);
+    }
+    case 'sig_preview': out(['ok' => true, 'html' => sig_html(clip($in['name'] ?? '', 80))]);
+
+    /* Sammlungen */
+    case 'bundle': {
+      $o = ['ok' => true]; foreach (ZEN_COLS as $c) $o[$c] = with_urls(col_read($c));
+      $s = zset(); $o['release'] = ['label' => $s['release_label'] ?? '', 'date' => $s['release_date'] ?? ''];
+      $items = inbox_all(); $o['inbox_new'] = count(array_filter($items, fn($i) => $i['status'] === 'new'));
+      $o['inbox'] = array_map(fn($i) => ['id' => $i['id'], 'type' => $i['type'], 'name' => $i['name'], 'email' => $i['email'], 'created' => $i['created'], 'status' => $i['status'], 'message' => mb_substr($i['message'] ?? '', 0, 120), 'site' => $i['site'], 'program' => $i['program'] ?? ''], array_slice(array_values(array_filter($items, fn($i) => $i['status'] === 'new')), 0, 8));
+      out($o);
+    }
+    case 'col_list': out(['ok' => true, 'rows' => with_urls(col_read(clip($in['c'] ?? '', 20)))]);
+    case 'col_save': {
+      $c = clip($in['c'] ?? '', 20); $it = $in['item'] ?? null; if (!is_array($it)) fail('Eintrag fehlt.');
+      if (!isset(COL_KEYS[$c])) fail('Unbekannte Sammlung.'); $keys = COL_KEYS[$c]; $rows = col_read($c); $new = ['id' => '']; $found = null;
+      foreach ($keys as $k) if (array_key_exists($k, $it)) $new[$k] = clean_val($it[$k]);
+      $id = preg_match('/^[a-z0-9]{6,20}$/', (string)($it['id'] ?? '')) ? $it['id'] : '';
+      foreach ($rows as $i => $r) if ($id !== '' && $r['id'] === $id) $found = $i;
+      if ($found !== null) { $merged = array_replace($rows[$found], $new); $merged['id'] = $id; $merged['updated'] = date('c'); $rows[$found] = $merged; $res = $merged; }
+      else { $new['id'] = newid(); $new['created'] = $new['created'] ?? date('c'); $new['updated'] = $new['created'];
+        if ($c === 'projects') { $new['token'] = bin2hex(random_bytes(10)); $new += ['kind' => 'projekt', 'status' => 'neu', 'tasks' => [], 'links' => [], 'wishes' => []]; }
+        array_unshift($rows, $new); $res = $new; }
+      if (strlen(json_encode($rows)) > 4000000) fail('Sammlung zu groß.');
+      col_write($c, $rows); out(['ok' => true, 'item' => with_urls([$res])[0]]);
+    }
+    case 'col_del': {
+      $c = clip($in['c'] ?? '', 20); $id = (string)($in['id'] ?? ''); $rows = col_read($c);
+      $rows = array_values(array_filter($rows, fn($r) => $r['id'] !== $id)); col_write($c, $rows); out(['ok' => true]);
+    }
+    case 'convert_inbox': {
+      $it = item_load((string)($in['id'] ?? '')); $rows = col_read('projects');
+      foreach ($rows as $r) if (($r['srcId'] ?? '') === $it['id']) out(['ok' => true, 'item' => $r, 'existing' => true]);
+      $ex = is_array($it['extra'] ?? null) ? $it['extra'] : [];
+      $p = ['id' => newid(), 'title' => ($it['type'] === 'beta' ? 'Beta: ' : '') . ($ex['kind'] ?? ($it['program'] ?: 'Projekt')) . ' – ' . ($it['name'] ?: $it['email']), 'kind' => $it['type'] === 'auftrag' ? 'auftrag' : 'projekt',
+        'status' => 'neu', 'customer' => $it['name'] ?? '', 'email' => $it['email'], 'price' => '', 'deadline' => $ex['deadline'] ?? '', 'notes' => "Aus Inbox übernommen:\n" . ($it['message'] ?? '') . (isset($ex['budget']) ? "\nBudget: " . $ex['budget'] : '') . (isset($ex['link']) ? "\nLink: " . $ex['link'] : ''),
+        'tasks' => [], 'links' => [], 'wishes' => [], 'token' => bin2hex(random_bytes(10)), 'srcId' => $it['id'], 'created' => date('c'), 'updated' => date('c')];
+      array_unshift($rows, $p); col_write('projects', $rows);
+      if ($it['type'] === 'auftrag' && $it['status'] === 'new') { $it['status'] = 'running'; item_save($it); }
+      out(['ok' => true, 'item' => $p]);
+    }
+
+    /* Datei-Upload (Belege, Ideen-Fotos) – Browser verkleinert Bilder vorher */
+    case 'upload': {
+      $mime = clip($in['mime'] ?? '', 40); $map = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'application/pdf' => 'pdf'];
+      if (!isset($map[$mime])) fail('Nur JPG, PNG, WebP oder PDF.');
+      $bin = base64_decode((string)($in['data'] ?? ''), true); if ($bin === false || strlen($bin) < 100) fail('Datei leer.');
+      if (strlen($bin) > 6000000) fail('Datei zu groß (max. 6 MB).');
+      $f = date('Ymd') . '-' . bin2hex(random_bytes(6)) . '.' . $map[$mime]; file_put_contents(ddir('files') . '/' . $f, $bin);
+      out(['ok' => true, 'f' => $f, 'url' => file_url($f)]);
+    }
+
+    /* Newsletter */
+    case 'news_list': {
+      $subs = subs_read(); $cnt = ['active' => 0, 'pending' => 0, 'unsub' => 0]; foreach ($subs as $s) $cnt[$s['status']] = ($cnt[$s['status']] ?? 0) + 1;
+      $beta = array_values(array_filter(inbox_all(), fn($i) => $i['type'] === 'beta' && $i['status'] === 'accepted'));
+      $progs = []; foreach ($beta as $b) { $k = $b['program'] ?: '—'; $progs[$k] = ($progs[$k] ?? 0) + 1; }
+      $camps = array_reverse(camps_read()); foreach ($camps as &$c) { unset($c['queue']); }
+      out(['ok' => true, 'subs' => array_reverse($subs), 'counts' => $cnt, 'beta' => count($beta), 'betaPrograms' => $progs, 'campaigns' => array_slice($camps, 0, 30), 'from' => zset()['news_from'] ?? 'news@uniquebaby.de', 'smtp' => !empty(zset()['smtp_news']['pass'])]);
+    }
+    case 'news_sub_add': {
+      $em = strtolower(clip($in['email'] ?? '', 160)); if (!filter_var($em, FILTER_VALIDATE_EMAIL)) fail('E-Mail ungültig.');
+      $subs = subs_read(); foreach ($subs as $s) if ($s['email'] === $em) fail('Schon vorhanden.');
+      $subs[] = ['id' => newid(), 'email' => $em, 'name' => clip($in['name'] ?? '', 80), 'status' => 'active', 'tags' => ['news'], 'token' => bin2hex(random_bytes(12)), 'created' => date('c'), 'confirmed' => date('c'), 'source' => 'manuell (Einwilligung liegt bei dir)'];
+      subs_write($subs); out(['ok' => true]);
+    }
+    case 'news_sub_del': { $id = (string)($in['id'] ?? ''); subs_write(array_filter(subs_read(), fn($s) => $s['id'] !== $id)); out(['ok' => true]); }
+    case 'news_send': {
+      $subject = clip($in['subject'] ?? '', 200); $body = clip($in['body'] ?? '', 20000); $name = clip($in['name'] ?? '', 80);
+      if ($subject === '' || $body === '') fail('Betreff und Text fehlen.');
+      if (!rate('news|' . $user['login'], 12, 3600)) fail('Newsletter-Limit erreicht.', 429);
+      if (!empty($in['test_to'])) {
+        $to = clip($in['test_to'], 160); if (!filter_var($to, FILTER_VALIDATE_EMAIL)) fail('Testadresse ungültig.');
+        $fake = ['email' => $to, 'token' => 'test', 'tags' => ['news']];
+        [$ok, $err] = news_send_one(['subject' => '[TEST] ' . $subject, 'body' => $body, 'audience' => 'news'], $fake, $name);
+        if (!$ok) fail('Testmail fehlgeschlagen: ' . $err, 502); out(['ok' => true, 'test' => true]);
+      }
+      $aud = ($in['audience'] ?? 'news') === 'beta' ? 'beta' : 'news'; $prog = clip($in['program'] ?? '', 60); $subs = subs_read(); $q = [];
+      if ($aud === 'beta') {
+        $byEmail = []; foreach ($subs as $i => $s) $byEmail[$s['email']] = $i;
+        foreach (inbox_all() as $it) {
+          if ($it['type'] !== 'beta' || $it['status'] !== 'accepted') continue; if ($prog !== '' && stripos($it['program'] ?? '', $prog) === false) continue;
+          $em = strtolower($it['email']); if (!isset($byEmail[$em])) { $subs[] = ['id' => newid(), 'email' => $em, 'name' => $it['name'] ?? '', 'status' => 'active', 'tags' => ['beta'], 'token' => bin2hex(random_bytes(12)), 'created' => date('c'), 'confirmed' => date('c'), 'source' => 'Beta-Anfrage', 'program' => $it['program'] ?? ''];
+            $byEmail[$em] = count($subs) - 1; }
+          elseif (!in_array('beta', $subs[$byEmail[$em]]['tags'] ?? [], true)) $subs[$byEmail[$em]]['tags'][] = 'beta';
+          $s = $subs[$byEmail[$em]]; if ($s['status'] === 'active') $q[$s['id']] = 1;
+        }
+        subs_write($subs);
+      } else { foreach ($subs as $s) if ($s['status'] === 'active' && in_array('news', $s['tags'] ?? [], true)) $q[$s['id']] = 1; }
+      if (!$q) fail('Keine aktiven Empfänger in dieser Gruppe.');
+      $camps = camps_read(); $c = ['id' => newid(), 'subject' => $subject, 'body' => $body, 'audience' => $aud, 'program' => $prog, 'by' => $name, 'created' => date('c'), 'total' => count($q), 'sent' => 0, 'failed' => 0, 'status' => 'sending', 'queue' => array_keys($q)];
+      $camps[] = $c; camps_write($camps); $r = news_batch($c['id'], $name); unset($r['queue']); out(['ok' => true, 'campaign' => $r]);
+    }
+    case 'news_continue': { $r = news_batch((string)($in['id'] ?? ''), clip($in['name'] ?? '', 80)); unset($r['queue']); out(['ok' => true, 'campaign' => $r]); }
+
+    /* Downloads der GitHub-Releases */
+    case 'downloads': {
+      if (!($d = cache_get('downloads', empty($in['force']) ? 3600 : 5))) {
+        $tok = $_SERVER['HTTP_X_UB_TOKEN'] ?? ''; $hdr = ['Authorization: Bearer ' . $tok, 'User-Agent: uniquebaby-admin-api', 'Accept: application/vnd.github+json'];
+        [$c, $r] = curl_get('https://api.github.com/user/repos?per_page=100&affiliation=owner&sort=pushed', $hdr, 10); $repos = $c === 200 ? (json_decode($r, true) ?: []) : [];
+        $urls = []; foreach ($repos as $rp) if (empty($rp['fork']) && count($urls) < 45) $urls[$rp['name']] = 'https://api.github.com/repos/' . $rp['full_name'] . '/releases?per_page=20';
+        $res = multi_get($urls, $hdr); $list = []; $total = 0;
+        foreach ($res as $name => [$code, $txt]) { if ($code !== 200) continue; $rels = json_decode($txt, true) ?: []; $sum = 0; $latest = null;
+          foreach ($rels as $rel) { $n = 0; foreach ($rel['assets'] ?? [] as $as) $n += (int)$as['download_count']; $sum += $n; if (!$latest) $latest = ['tag' => $rel['tag_name'], 'downloads' => $n, 'date' => $rel['published_at']]; }
+          if ($rels) { $list[] = ['repo' => $name, 'total' => $sum, 'releases' => count($rels), 'latest' => $latest]; $total += $sum; } }
+        usort($list, fn($x, $y) => $y['total'] <=> $x['total']); $d = ['list' => $list, 'total' => $total, 'at' => time()]; cache_put('downloads', $d);
+      }
+      out(['ok' => true] + $d);
+    }
+
+    /* Backup-Snapshot (der Browser legt ihn im privaten Repo ub-admin-data ab) */
+    case 'backup': {
+      $o = ['at' => date('c'), 'inbox' => inbox_all(), 'subs' => subs_read(), 'campaigns' => camps_read()];
+      foreach (ZEN_COLS as $c) $o[$c] = col_read($c);
+      $s = zset(); unset($s['smtp_news'], $s['smtp_support']); $o['settings'] = $s; out(['ok' => true, 'backup' => $o]);
+    }
+    default: fail('Unbekannte Aktion.', 404);
+  }
+}

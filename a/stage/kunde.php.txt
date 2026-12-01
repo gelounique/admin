@@ -1,0 +1,37 @@
+<?php
+// Kundenseite pro Auftrag: Status, Video-Freigabe, Wünsche -> Inbox
+require __DIR__ . '/_lib.php'; require __DIR__ . '/_mailx.php'; require __DIR__ . '/_pub.php';
+cors();
+$tok = preg_replace('/[^a-z0-9]/', '', strtolower((string)($_GET['t'] ?? '')));
+$rows = $tok !== '' ? col_read('projects') : []; $idx = null;
+foreach ($rows as $i => $r) if (!empty($r['token']) && hash_equals($r['token'], $tok)) $idx = $i;
+if ($idx === null) ub_page('Nicht gefunden', '<h1>Seite nicht gefunden</h1><p>Dieser Link ist nicht (mehr) gültig. Schreib uns kurz: <a href="mailto:support@uniquebaby.de" style="color:#f4f4f6">support@uniquebaby.de</a></p>', 404);
+$p = $rows[$idx]; $msg = '';
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+  $in = $_POST; $do = (string)($in['do'] ?? '');
+  if (!rate('kunde|' . ip(), 10, 3600)) $msg = '<p class="er">Zu viele Aktionen – bitte später erneut.</p>';
+  elseif ($do === 'approve' && empty($p['approved'])) {
+    $rows[$idx]['approved'] = date('c'); $rows[$idx]['status'] = 'fertig'; col_write('projects', $rows); $p = $rows[$idx];
+    ntfy('Freigabe erteilt ✓', ($p['customer'] ?: 'Kunde') . ' hat „' . $p['title'] . '“ freigegeben.', 'https://admin.uniquebaby.de/#/work'); $msg = '<p class="ok">Danke – Freigabe ist angekommen. ✓</p>';
+  } elseif ($do === 'wish') {
+    $t = clip($in['text'] ?? '', 3000);
+    if (mb_strlen($t) < 3) $msg = '<p class="er">Bitte kurz beschreiben, was du dir wünschst.</p>';
+    else {
+      $rows[$idx]['wishes'][] = ['t' => date('c'), 'text' => $t, 'by' => 'kunde']; col_write('projects', $rows); $p = $rows[$idx];
+      $item = ['id' => date('YmdHis') . '-' . bin2hex(random_bytes(3)), 'type' => 'kontakt', 'status' => 'new', 'created' => date('c'), 'site' => 'uniquebaby.de', 'program' => '', 'system' => '', 'name' => $p['customer'] ?? '', 'email' => $p['email'] ?: 'unbekannt@uniquebaby.de',
+        'message' => $t, 'extra' => ['subject' => 'Kundenseite: ' . $p['title']], 'thread' => [], 'note' => ''];
+      file_put_contents(ddir('inbox') . '/' . $item['id'] . '.json', json_encode($item, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
+      ntfy('Änderungswunsch: ' . $p['title'], mb_substr($t, 0, 140), 'https://admin.uniquebaby.de/#/inbox/' . $item['id']); $msg = '<p class="ok">Danke – dein Wunsch ist bei uns gelandet. 🤝</p>';
+    }
+  }
+}
+$steps = ['neu' => 'Angefragt', 'angebot' => 'Angebot', 'laeuft' => 'In Arbeit', 'abnahme' => 'Zur Abnahme', 'fertig' => 'Fertig']; $keys = array_keys($steps); $cur = array_search($p['status'] ?? 'neu', $keys); if ($cur === false) $cur = 0;
+$bar = '<div class="s">' . implode('', array_map(fn($k, $i) => '<i class="' . ($i <= $cur ? 'on' : '') . '"></i>', $keys, array_keys($keys))) . '</div><div class="sl">Status: <b class="m">' . h($steps[$keys[$cur]]) . '</b>' . (!empty($p['deadline']) ? ' · Termin: <b class="m">' . h(date('d.m.Y', strtotime($p['deadline']))) . '</b>' : '') . '</div>';
+$body = '<h1>' . h($p['title']) . '</h1>' . ($p['customer'] ? '<p>für ' . h($p['customer']) . '</p>' : '') . $bar . $msg;
+if (!empty($p['clientNote'])) $body .= '<p class="m" style="margin-top:20px;white-space:pre-line">' . h($p['clientNote']) . '</p>';
+if (!empty($p['videoUrl']) && preg_match('~^https?://~i', $p['videoUrl'])) $body .= '<a class="b g" target="_blank" rel="noopener" href="' . h($p['videoUrl']) . '">Video ansehen →</a>';
+if (!empty($p['links'])) { $body .= '<ul>'; foreach ($p['links'] as $l) if (!empty($l['u']) && preg_match('~^https?://~i', $l['u'])) $body .= '<li><a target="_blank" rel="noopener" href="' . h($l['u']) . '">' . h($l['t'] ?: $l['u']) . ' →</a></li>'; $body .= '</ul>'; }
+if (!empty($p['approved'])) $body .= '<p class="ok" style="margin-top:18px">Freigegeben am ' . h(date('d.m.Y', strtotime($p['approved']))) . ' ✓</p>';
+elseif (!empty($p['videoUrl'])) $body .= '<form method="post" style="display:inline"><input type="hidden" name="do" value="approve"><button class="b" type="submit">Freigeben ✓</button></form>';
+$body .= '<form method="post" style="margin-top:26px"><input type="hidden" name="do" value="wish"><label for="w">Änderungswunsch oder Nachricht</label><textarea id="w" name="text" placeholder="Was soll angepasst werden?"></textarea><button class="b g" type="submit">Absenden →</button></form>';
+ub_page($p['title'], $body);
