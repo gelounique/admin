@@ -265,18 +265,7 @@ a,a:hover,a:focus,a:active,.lnk,.lnk:hover{text-decoration:none!important}
 a,.lnk{transition:color .25s,text-shadow .25s}
 a:hover:not(.btn):not(.tabs a):not(.brand):not(.demo),.lnk:hover{text-shadow:0 0 14px var(--glowt),0 0 3px var(--glowt)}
 
-/* Hintergrund: schwebende Glow-Orbs + Film-Grain */
-.orbs{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;transform:translateY(var(--sy,0))}
-.orbs i{position:absolute;border-radius:50%;background:radial-gradient(circle,var(--orb),transparent 68%);filter:blur(28px);will-change:transform}
-.orbs .o1{width:640px;height:640px;left:-12%;top:-18%;animation:orb1 22s ease-in-out infinite alternate}
-.orbs .o2{width:560px;height:560px;right:-14%;top:28%;animation:orb2 28s ease-in-out infinite alternate}
-.orbs .o3{width:700px;height:700px;left:22%;bottom:-34%;animation:orb1 34s ease-in-out infinite alternate-reverse}
-@keyframes orb1{to{transform:translate(90px,70px) scale(1.15)}}@keyframes orb2{to{transform:translate(-110px,-60px) scale(.9)}}
 .app,.login{position:relative;z-index:1}
-.side{background:var(--glass);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
-.ub-grain{position:fixed;inset:-50%;z-index:2147482000;pointer-events:none;opacity:.045;will-change:transform;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .9 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");animation:ubg 1s steps(4) infinite}
-html[data-eff=light] .ub-grain{opacity:.06}
-@keyframes ubg{0%{transform:translate(0,0)}25%{transform:translate(-3%,2%)}50%{transform:translate(2%,-3%)}75%{transform:translate(-2%,-1%)}}
 
 /* Difference-Hover (Kreis wächst von Maus/Finger aus) */
 .btn,.seg button,.sheetGrid a,.mgrid button,.demo,.chip.btnchip{position:relative;isolation:isolate;overflow:hidden}
@@ -327,4 +316,4 @@ input:focus,select:focus,textarea:focus{border-color:rgba(var(--rgb),.5);box-sha
 @media(max-width:900px){.modal .card{max-height:calc(100dvh - var(--sat) - 12px)}}
 
 /* ===== Splash-Loader (Logo + Fortschrittsring) ===== */
-@media(prefers-reduced-motion:reduce){.orbs i,.ub-grain{animation:none}.hx{transition:none}}
+@media(prefers-reduced-motion:reduce){.hx{transition:none}}

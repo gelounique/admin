@@ -1,13 +1,11 @@
 /* UB Admin – UNIQUEBABY-Effekte (portiert von uniquebaby.de/assets/ub-fx.js):
-   Difference-Hover auf Buttons (folgt Maus/Finger), Cursor (Punkt+Ring), Film-Grain, Spotlight-Glow auf Karten, schwebende Glow-Orbs */
+   Difference-Hover auf Buttons (folgt Maus/Finger), Cursor (Punkt+Ring), Spotlight-Glow auf Karten */
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, fine = matchMedia('(pointer:fine)').matches;
 const SEL = '.btn,.tabs a,.seg button,.chip.btnchip,.sheetGrid a,.mgrid button,.badge.btn,.demo';
 const mk = (cls, html) => { const e = document.createElement('div'); e.className = cls; e.setAttribute('aria-hidden', 'true'); if (html) e.innerHTML = html; document.body.append(e); return e; };
 
 export function initFx() {
   if (window.__ubfx) return; window.__ubfx = 1;
-  mk('ub-grain');
-  const orbs = mk('orbs', '<i class="o1"></i><i class="o2"></i><i class="o3"></i>');
 
   /* Difference-Kreis, der von der Berührungsstelle aus wächst (Maus: Hover, Touch: Tap) */
   const pos = (el, e) => { const r = el.getBoundingClientRect(); el.style.setProperty('--x', (e.clientX - r.left) + 'px'); el.style.setProperty('--y', (e.clientY - r.top) + 'px'); el.style.setProperty('--d', (Math.hypot(r.width, r.height) * 2.2) + 'px'); };
@@ -29,9 +27,6 @@ export function initFx() {
   const setG = (el, e) => { const r = el.getBoundingClientRect(); el.style.setProperty('--mx', (e.clientX - r.left) + 'px'); el.style.setProperty('--my', (e.clientY - r.top) + 'px'); };
   document.addEventListener('pointermove', e => { const el = glowEl(e); if (el) setG(el, e); }, { passive: true });
   document.addEventListener('pointerdown', e => { const el = glowEl(e); if (el) { setG(el, e); el.classList.add('glow-on'); setTimeout(() => el.classList.remove('glow-on'), 700); } }, { passive: true });
-
-  /* Orbs reagieren leicht auf Scroll (Parallax) */
-  if (!reduce) { let t = 0; addEventListener('scroll', () => { if (t) return; t = requestAnimationFrame(() => { t = 0; orbs.style.setProperty('--sy', (scrollY * -.12).toFixed(1) + 'px'); }); }, { passive: true }); }
 
   /* Cursor nur mit Maus */
   if (!fine || reduce) return;
