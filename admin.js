@@ -2,6 +2,7 @@ import { render, renderAlias, PLATFORMS } from './render.js';
 import * as L from './lib.js';
 import { makeDash } from './dash.js';
 import { themeBtn, pullToRefresh } from './theme.js';
+import { initFx } from './fx.js';
 const { GH, OWNER, DATA, ROOT_DOMAIN, PAGES_IPS } = L;
 
 /* ================= Helfer ================= */
@@ -78,7 +79,7 @@ function loginView(msg) {
 /* ================= Shell + Router ================= */
 function shell(active, ...content) { return D.layout(active, ...content); }
 const app = $('#app');
-function mount(el) { app.replaceChildren(el); scrollTo(0, 0); }
+function mount(el) { app.replaceChildren(el); scrollTo(0, 0); const sp = document.getElementById('splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 700); } }
 const D = makeDash({ h, S, toast, modal, copy, ago, mount, can, route: () => route(), logout: m => logout(m), pwModal: () => pwModal(), backupPut: (path, text) => S.gh.putText(DATA, path, text, 'Backup ' + path) });
 async function route() {
   if (!S.user) return;
@@ -419,6 +420,7 @@ async function activityView() {
   mount(shell('a', h('div', { class: 'head' }, h('div', {}, h1('Aktivität'), h('p', { class: 'sub' }, 'Letzte Veröffentlichungen aller Releases.'))), h('div', { class: 'card' }, h('ul', { class: 'tl' }, items.slice(0, 40).map(i => h('li', {}, h('time', 'vor ' + ago(i.t)), h('div', {}, h('b', i.r), ' · ', h('a', { href: i.u, target: '_blank', rel: 'noopener', style: 'color:var(--mu)' }, i.m))))))));
 }
 
+initFx();
 boot();
 pullToRefresh(async () => { if (S.user) await route(); });
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => { }));

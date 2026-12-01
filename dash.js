@@ -60,7 +60,7 @@ export function makeDash(C) {
     const link = (n, cls = '') => h('a', { href: n[0], class: cls + (n[2] === active ? ' on' : '') }, ic(n[2]), h('span', n[1]), n[2] === 'i' ? h('b', { class: 'badge', id: 'inboxBadge', hidden: !D.newCount }, D.newCount || '') : null);
     const moreOn = more.some(n => n[2] === active);
     const sheet = h('div', { class: 'sheet', hidden: true, onclick: e => { if (e.target === sheet) sheet.hidden = true; } },
-      h('div', { class: 'sheetIn' }, more.map(n => h('a', { href: n[0], onclick: () => sheet.hidden = true }, ic(n[2]), n[1])), h('div', { class: 'sheetTheme' }, h('span', 'Design'), themeSeg()), h('button', { onclick: () => C.logout() }, 'Abmelden')));
+      h('div', { class: 'sheetIn' }, h('div', { class: 'sheetGrid' }, more.map(n => h('a', { href: n[0], onclick: () => sheet.hidden = true }, ic(n[2]), h('span', n[1])))), h('div', { class: 'sheetTheme' }, h('span', 'Design'), themeSeg()), h('button', { onclick: () => C.logout() }, 'Abmelden')));
     return h('div', { class: 'app' },
       h('aside', { class: 'side' },
         h('a', { class: 'brand', href: '#/' }, h('img', { src: '/a/ub-small.png', alt: '' }), h('b', 'admin')),

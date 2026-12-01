@@ -253,3 +253,78 @@ html[data-eff=light] .skel,html[data-eff=light] .sk{background-color:var(--p2)}
 .sheetTheme{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;font-weight:600}.sheetTheme .seg button{padding:0 12px;font-size:13px}
 @media(max-width:900px){.qadd{flex-wrap:wrap}.qadd input[type=text],.qadd input[type=search]{flex:1 1 100%}.qadd input[type=date]{flex:1;width:auto;min-width:0}.qadd.idea{flex-wrap:nowrap}.qadd.idea input{flex:1 1 auto}}
 @media(max-width:900px){.modal .card>.row:last-child{position:sticky;bottom:calc(-18px - var(--sab));z-index:2;background:linear-gradient(180deg,transparent,var(--pop) 22%);padding:18px 0 calc(6px + var(--sab));margin-top:6px!important}}
+
+/* ===== v5: UNIQUEBABY-Look (Glow, Difference-Buttons, Grain, Cursor, Loader) ===== */
+@font-face{font-family:"UnifrakturMaguntia";font-display:swap;src:url(/a/unifrakturmaguntia-latin.woff2) format("woff2")}
+@property --glc{syntax:"<color>";inherits:false;initial-value:rgba(0,0,0,0)}
+:root{--out:cubic-bezier(.2,.7,.1,1)}
+html[data-eff=light]{--orb:rgba(110,110,140,.13);--glowt:rgba(0,0,0,.18)}html{--orb:rgba(255,255,255,.075);--glowt:rgba(255,255,255,.3)}
+
+/* Links: nie unterstrichen, nur leichter Glow (UNIQUEBABY-Regel) */
+a,a:hover,a:focus,a:active,.lnk,.lnk:hover{text-decoration:none!important}
+a,.lnk{transition:color .25s,text-shadow .25s}
+a:hover:not(.btn):not(.tabs a):not(.brand):not(.demo),.lnk:hover{text-shadow:0 0 14px var(--glowt),0 0 3px var(--glowt)}
+
+/* Hintergrund: schwebende Glow-Orbs + Film-Grain */
+.orbs{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;transform:translateY(var(--sy,0))}
+.orbs i{position:absolute;border-radius:50%;background:radial-gradient(circle,var(--orb),transparent 68%);filter:blur(28px);will-change:transform}
+.orbs .o1{width:640px;height:640px;left:-12%;top:-18%;animation:orb1 22s ease-in-out infinite alternate}
+.orbs .o2{width:560px;height:560px;right:-14%;top:28%;animation:orb2 28s ease-in-out infinite alternate}
+.orbs .o3{width:700px;height:700px;left:22%;bottom:-34%;animation:orb1 34s ease-in-out infinite alternate-reverse}
+@keyframes orb1{to{transform:translate(90px,70px) scale(1.15)}}@keyframes orb2{to{transform:translate(-110px,-60px) scale(.9)}}
+.app,.login{position:relative;z-index:1}
+.side{background:var(--glass);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+.ub-grain{position:fixed;inset:-50%;z-index:2147482000;pointer-events:none;opacity:.045;will-change:transform;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .9 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");animation:ubg 1s steps(4) infinite}
+html[data-eff=light] .ub-grain{opacity:.06}
+@keyframes ubg{0%{transform:translate(0,0)}25%{transform:translate(-3%,2%)}50%{transform:translate(2%,-3%)}75%{transform:translate(-2%,-1%)}}
+
+/* Difference-Hover (Kreis wächst von Maus/Finger aus) */
+.btn,.seg button,.sheetGrid a,.mgrid button,.demo,.chip.btnchip{position:relative;isolation:isolate;overflow:hidden}
+.hx{position:absolute;left:var(--x,50%);top:var(--y,50%);width:var(--d,0px);height:var(--d,0px);border-radius:50%;background:#fff;mix-blend-mode:difference;transform:translate(-50%,-50%) scale(0);transition:transform .55s var(--out);pointer-events:none;z-index:3}
+.hx-on>.hx{transform:translate(-50%,-50%) scale(1)}
+@media(hover:hover){.btn:hover,.btn.pri:hover{background:inherit}.btn:not(.pri):hover{background:var(--p2)}.btn.pri:hover{background:var(--pbg)}}
+
+/* Cursor */
+.ubc{position:fixed;left:0;top:0;z-index:2147483100;pointer-events:none;mix-blend-mode:difference;display:none}
+.has-ubc .ubc{display:block}
+html.has-ubc,html.has-ubc *{cursor:none!important}
+.ubc i{position:absolute;border-radius:50%}
+.ubc .d{width:6px;height:6px;margin:-3px;background:#fff;transition:opacity .2s}
+.ubc .r{width:34px;height:34px;margin:-17px;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.8);transition:width .35s var(--out),height .35s var(--out),margin .35s var(--out),background .35s,opacity .25s}
+.ubc.link .r{width:64px;height:64px;margin:-32px;background:#fff}.ubc.link .d{opacity:0}.ubc.btn-h .r{opacity:0}
+
+/* Glow-System */
+.card,.kpi{position:relative;background:radial-gradient(520px circle at var(--mx,50%) var(--my,0%),var(--glc),transparent 65%),var(--p1);transition:--glc .4s,border-color .3s,box-shadow .3s,transform .25s}
+.card:hover,.card.glow-on{--glc:rgba(var(--rgb),.075);border-color:rgba(var(--rgb),.2)}
+.rows a:hover,.mrows li:hover{background:rgba(var(--rgb),.05)}
+.btn.pri{box-shadow:0 8px 30px -8px rgba(var(--rgb),.5),0 0 0 1px rgba(var(--rgb),.06)}
+html[data-eff=light] .btn.pri{box-shadow:0 8px 24px -8px rgba(0,0,0,.45)}
+.livePill i{box-shadow:0 0 10px 1px rgba(74,222,128,.7);background:var(--ok)}
+.side nav a.on{box-shadow:inset 0 0 0 1px var(--ln),0 0 30px -8px rgba(var(--rgb),.4)}
+.side nav a.on::before{content:"";position:absolute;left:-14px;top:22%;bottom:22%;width:3px;border-radius:0 3px 3px 0;background:var(--tx);box-shadow:0 0 14px 2px rgba(var(--rgb),.6)}
+.tabs a.on{box-shadow:0 0 26px -6px rgba(var(--rgb),.5),inset 0 0 0 1px var(--ln)}
+.tabs{box-shadow:0 14px 34px -14px rgba(0,0,0,.5),inset 0 1px 0 rgba(var(--rgb),.12)}
+.badge{box-shadow:0 0 14px rgba(var(--rgb),.55)}
+html[data-eff=dark] .kpi .num,html[data-eff=dark] .head h1{text-shadow:0 0 34px rgba(255,255,255,.22)}
+.bar{box-shadow:0 1px 0 var(--ln),0 12px 40px -22px rgba(var(--rgb),.25)}
+.chip.live{box-shadow:0 0 16px rgba(var(--rgb),.5)}
+.chart .l1{filter:drop-shadow(0 0 6px rgba(var(--rgb),.55))}
+input:focus,select:focus,textarea:focus{border-color:rgba(var(--rgb),.5);box-shadow:0 0 0 4px rgba(var(--rgb),.07),0 0 24px -6px rgba(var(--rgb),.35)}
+.modal .card{box-shadow:0 30px 80px -24px rgba(0,0,0,.6),0 0 60px -20px rgba(var(--rgb),.18)}
+
+/* Blackletter-Initiale auf großen Seitentiteln */
+.head h1::first-letter{font-family:"UnifrakturMaguntia","Old English Text MT",serif;font-weight:400;font-size:1.14em;letter-spacing:0}
+
+/* ===== Mehr-Sheet: scrollbar, nie abgeschnitten ===== */
+.sheetIn{max-height:calc(100dvh - var(--sat) - var(--tab) - var(--sab) - 48px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.sheetGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:2px 2px 6px}
+.sheetGrid a{flex-direction:column;align-items:flex-start;justify-content:space-between;gap:20px;min-height:84px;padding:14px;border-radius:20px!important;background:var(--p2)!important;font-size:15px}
+.sheetGrid a .ico{width:24px;height:24px}
+.sheetIn>button{justify-content:center;margin-top:4px}
+.sheet{padding-top:calc(var(--sat) + 12px)}
+.modal{overflow:auto;overscroll-behavior:contain}
+.modal .card{max-height:calc(100dvh - 40px)}
+@media(max-width:900px){.modal .card{max-height:calc(100dvh - var(--sat) - 12px)}}
+
+/* ===== Splash-Loader (Logo + Fortschrittsring) ===== */
+@media(prefers-reduced-motion:reduce){.orbs i,.ub-grain{animation:none}.hx{transition:none}}
