@@ -15,6 +15,7 @@ const hhmm = t => dt(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '
 const dmy = t => dt(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
 const dmyfull = t => dt(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
 
+import { makeZen } from './zen.js';
 export function makeDash(C) {
   const { h, S, toast, modal, copy, ago } = C;
   const D = { demo: false, forceDemo: false, apiOk: null, newCount: 0, timers: [] };
@@ -26,7 +27,7 @@ export function makeDash(C) {
     o: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM14 8h6V4h-6zM4 20h6v-4H4z"/>', i: '<path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/>', so: '<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/>',
     r: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>', more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
     m: '<path d="m4 12 16-8-6 16-3-7z"/>', s: '<path d="M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>', a: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
-    u: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', set: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'
+    h: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/>', w: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', c: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>', g: '<circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.4 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6.5V8M12 16v1.5"/>', e: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>', u: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', set: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'
   };
   const ic = k => { const s = svg(ICON[k]); s.setAttribute('class', 'ico'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor'); s.setAttribute('stroke-width', '1.8'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round'); return s; };
 
@@ -45,16 +46,16 @@ export function makeDash(C) {
   }
 
   /* ================= Layout ================= */
-  const NAV = [['#/', 'Übersicht', 'o'], ['#/inbox', 'Inbox', 'i'], ['#/social', 'Social', 'so'], ['#/releases', 'Releases', 'r'], ['#/mail', 'E-Mail', 'm']];
+  const NAV = [['#/', 'Heute', 'h'], ['#/inbox', 'Inbox', 'i'], ['#/work', 'Projekte', 'w'], ['#/cal', 'Kalender', 'c'], ['#/mail', 'E-Mail', 'm'], ['#/money', 'Geld', 'g'], ['#/ideas', 'Ideen', 'e'], ['#/stats', 'Übersicht', 'o'], ['#/social', 'Social', 'so'], ['#/releases', 'Releases', 'r']];
   const NAV2 = [['#/sites', 'Seiten & HTTPS', 's'], ['#/activity', 'Aktivität', 'a'], ['#/users', 'Benutzer', 'u'], ['#/settings', 'Einstellungen & App', 'set']];
-  const KEYS = { o: '#/', i: '#/inbox', so: '#/social', r: '#/releases', m: '#/mail', s: '#/sites', a: '#/activity', u: '#/users', set: '#/settings' };
+  const KEYS = { h: '#/', w: '#/work', c: '#/cal', g: '#/money', e: '#/ideas', o: '#/stats', i: '#/inbox', so: '#/social', r: '#/releases', m: '#/mail', s: '#/sites', a: '#/activity', u: '#/users', set: '#/settings' };
   function siteSelect() {
     const sel = h('select', { class: 'siteSel', 'aria-label': 'Seite wählen', onchange() { S.site = sel.value; try { localStorage.setItem('ubadm.site', S.site); } catch (e) { } C.route(); } },
       Object.entries(SITE_LABELS).map(([k, v]) => h('option', { value: k, selected: S.site === k }, v)));
     return h('label', { class: 'siteSelW' }, h('i', { class: 'dot' }), sel);
   }
   function layout(active, ...content) {
-    const nav = [...NAV]; const more = NAV2.filter(n => n[2] !== 'u' || C.can('users'));
+    const nav = [...NAV]; const more = [...NAV.slice(4), ...NAV2.filter(n => n[2] !== 'u' || C.can('users'))];
     const link = (n, cls = '') => h('a', { href: n[0], class: cls + (n[2] === active ? ' on' : '') }, ic(n[2]), h('span', n[1]), n[2] === 'i' ? h('b', { class: 'badge', id: 'inboxBadge', hidden: !D.newCount }, D.newCount || '') : null);
     const moreOn = more.some(n => n[2] === active);
     const sheet = h('div', { class: 'sheet', hidden: true, onclick: e => { if (e.target === sheet) sheet.hidden = true; } },
@@ -62,12 +63,12 @@ export function makeDash(C) {
     return h('div', { class: 'app' },
       h('aside', { class: 'side' },
         h('a', { class: 'brand', href: '#/' }, h('img', { src: '/a/ub-small.png', alt: '' }), h('b', 'admin')),
-        h('nav', {}, nav.map(n => link(n)), h('hr'), more.map(n => link(n))),
+        h('nav', {}, nav.map(n => link(n)), h('hr'), NAV2.filter(n => n[2] !== 'u' || C.can('users')).map(n => link(n))),
         h('div', { class: 'who' }, h('div', {}, h('b', S.user.name), h('small', S.user.role === 'admin' ? 'Admin' : S.user.role)), h('button', { class: 'btn sm', onclick: C.pwModal, title: 'Passwort ändern' }, 'Passwort'), h('button', { class: 'btn sm', onclick: () => C.logout() }, 'Logout'))),
       h('div', { class: 'main' },
         h('header', { class: 'bar' }, h('a', { class: 'brand m', href: '#/' }, h('img', { src: '/a/ub-small.png', alt: '' })), siteSelect(), h('div', { class: 'sp' }), D.demo ? h('a', { class: 'demo', href: '#/settings', title: 'API nicht verbunden – es werden Beispieldaten angezeigt' }, 'Demo-Daten') : null),
         h('main', { class: 'wrap' }, content)),
-      h('nav', { class: 'tabs' }, NAV.filter(n => n[2] !== 'm').map(n => link(n)), h('a', { href: '#', class: moreOn ? 'on' : '', onclick: e => { e.preventDefault(); sheet.hidden = !sheet.hidden; } }, ic('more'), h('span', 'Mehr'))), sheet);
+      h('nav', { class: 'tabs' }, NAV.slice(0, 4).map(n => link(n)), h('a', { href: '#', class: moreOn ? 'on' : '', onclick: e => { e.preventDefault(); sheet.hidden = !sheet.hidden; } }, ic('more'), h('span', 'Mehr'))), sheet);
   }
   async function refreshBadge() {
     try { const j = await api('inbox'); const n = (j.items || []).filter(i => i.status === 'new').length; D.newCount = n; const b = document.getElementById('inboxBadge'); document.querySelectorAll('#inboxBadge').forEach(b => { b.textContent = n || ''; b.hidden = !n; }); document.title = (n ? `(${n}) ` : '') + 'admin | UNIQUEBABY'; if (navigator.setAppBadge) { n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } return j; } catch (e) { }
@@ -116,6 +117,7 @@ export function makeDash(C) {
   async function overview() {
     clearTimers();
     const live = h('span', { class: 'livePill' }, h('i'), h('b', '–'), ' online');
+    const dlCard = h('div', { class: 'card' }, h('h2', 'Downloads (GitHub)'), h('p', { class: 'empty' }, 'lädt …'));
     const kpis = h('div', { class: 'kpis' }), chartCard = h('div', { class: 'card chartCard' }), grid = h('div', { class: 'g3' }), lower = h('div', { class: 'g2' }), health = h('div', { class: 'card' });
     const hr = new Date().getHours(); const hello = hr < 5 ? 'Nachtschicht' : hr < 11 ? 'Guten Morgen' : hr < 18 ? 'Hey' : 'Guten Abend';
     const seg = h('div', { class: 'seg' }, [['24h', '24 Std.'], ['7d', '7 Tage'], ['30d', '30 Tage']].map(([v, t]) => h('button', { class: S.range === v ? 'on' : '', onclick() { S.range = v; try { localStorage.setItem('ubadm.range', v); } catch (e) { } C.route(); } }, t)));
@@ -145,6 +147,7 @@ export function makeDash(C) {
         h('div', { class: 'card' }, h('h2', 'Geräte'),
           h('div', { class: 'stack' }, dev.map((d, i) => h('i', { style: `flex:${d.n};opacity:${1 - i * .3}`, title: d.k }))), h('div', { class: 'legend' }, dev.map((d, i) => h('span', {}, h('i', { style: `opacity:${1 - i * .3}` }), ({ mobile: 'Handy', desktop: 'Desktop', tablet: 'Tablet' })[d.k] || d.k, ' ', Math.round(d.n / dsum * 100) + ' %'))),
           h('div', { class: 'two', style: 'margin-top:16px' }, h('div', {}, h('h3', 'System'), bars((st.os || []).slice(0, 4))), h('div', {}, h('h3', 'Browser'), bars((st.browsers || []).slice(0, 4))))));
+      grid.append(h('div', { class: 'card' }, h('h2', 'Klicks auf Plattformen'), (st.clicks || []).length ? bars(st.clicks) : h('p', { class: 'empty' }, 'Sobald jemand auf Spotify, YouTube & Co. klickt, siehst du es hier – ohne Cookies, nur die Ziel-Domain.')), dlCard);
       const wait = items.filter(i => i.status === 'new').slice(0, 5);
       lower.replaceChildren(
         h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', 'Wartet auf dich'), h('div', { class: 'sp' }), h('a', { class: 'btn sm', href: '#/inbox' }, 'Zur Inbox')),
@@ -154,7 +157,8 @@ export function makeDash(C) {
       if (S.site === 'all' && st.sites && st.sites.length > 1) lower.append(h('div', { class: 'card span2' }, h('h2', 'Seiten im Vergleich'), h('table', { class: 'tbl' }, h('thead', h('tr', {}, ['Seite', 'Aufrufe', 'Besucher'].map(t => h('th', t)))), h('tbody', st.sites.map(s => h('tr', {}, h('td', h('a', { href: '#', onclick: e => { e.preventDefault(); S.site = s.host; try { localStorage.setItem('ubadm.site', S.site); } catch (x) { } C.route(); } }, SITE_LABELS[s.host] || s.host)), h('td', fmt(s.views)), h('td', fmt(s.visitors))))))));
     }
     await load(true);
-    every(() => { if (location.hash.replace(/^#\/?/, '') === '') load(false).catch(() => { }); }, 20000);
+    api('downloads').then(r => dlCard.replaceChildren(h('div', { class: 'row' }, h('h2', 'Downloads (GitHub)'), h('div', { class: 'sp' }), h('b', fmt(r.total))), (r.list || []).length ? bars(r.list.slice(0, 8).map(x => ({ k: x.repo + (x.latest ? ' ' + x.latest.tag : ''), n: x.total }))) : h('p', { class: 'empty' }, 'Noch keine Release-Downloads gefunden.'))).catch(() => dlCard.replaceChildren(h('h2', 'Downloads (GitHub)'), h('p', { class: 'empty' }, 'nicht verfügbar')));
+    every(() => { if (location.hash.replace(/^#\/?/, '') === 'stats') load(false).catch(() => { }); }, 20000);
     api('health').then(r => {
       health.replaceChildren(h('div', { class: 'row' }, h('h2', 'Systemstatus · HTTPS'), h('div', { class: 'sp' }), h('a', { class: 'btn sm', href: '#/sites' }, 'Details')),
         h('div', { class: 'hgrid' }, r.sites.map(s => h('div', { class: 'hs ' + (s.https ? 'ok' : 'bad') }, h('i'), h('b', SITE_LABELS[s.host] || s.host), h('small', s.https ? 'HTTPS ok' + (s.days != null ? ` · Zertifikat ${s.days} Tg.` : '') + ` · ${s.ms} ms` : 'Zertifikat fehlt / ungültig')))));
@@ -165,25 +169,27 @@ export function makeDash(C) {
   const firstName = i => ((i.name || '').trim().split(/\s+/)[0] || '');
   const hey = i => firstName(i) ? `Hey ${firstName(i)},` : 'Hey,';
   const TPL = {
-    accept: (i, link) => ({ subject: `Deine Beta-Zusage für ${i.program || 'UNIQUEBABY'}`, body: `${hey(i)}\n\ngute Nachrichten: Du bist in der Beta von ${i.program || 'unserem Programm'} dabei – danke für dein Interesse!\n\n${link ? 'Hier kommst du an die Beta:\n' + link : 'Den Zugang bzw. Download schicke ich dir in Kürze zu.'}\n\nWenn dir etwas auffällt – Bug, Idee, komisches Verhalten – antworte einfach auf diese Mail. Genau dafür ist die Beta da.\n\nViel Spaß!\nGelo (unique)` }),
-    decline: i => ({ subject: `Deine Beta-Anfrage für ${i.program || 'UNIQUEBABY'}`, body: `${hey(i)}\n\nvielen Dank für dein Interesse an ${i.program || 'unserem Programm'}. Die Beta starten wir gerade bewusst klein, deshalb kann ich dich im Moment leider nicht berücksichtigen.\n\nSobald neue Plätze frei sind oder die finale Version erscheint, melde ich mich.\n\nBeste Grüße\nGelo (unique)` }),
-    reply: i => ({ subject: 'Re: ' + (i.extra && i.extra.subject ? i.extra.subject : i.type === 'auftrag' ? 'Deine Anfrage' : 'Deine Nachricht'), body: `${hey(i)}\n\nvielen Dank für deine Nachricht!\n\n\n\nBeste Grüße\nGelo (unique)` }),
-    quote: i => ({ subject: 'Dein Projekt – Rückfrage & Angebot', body: `${hey(i)}\n\ndanke für deine Anfrage${i.extra && i.extra.kind ? ' (' + i.extra.kind + ')' : ''}! Klingt spannend.\n\nDamit ich dir ein faires Angebot machen kann, brauche ich noch kurz:\n– Umfang / Länge / Anzahl der Stücke\n– Gewünschter Termin\n– Referenzen oder Beispiele, die dir gefallen\n\nSobald ich das habe, melde ich mich mit einem konkreten Angebot.\n\nBeste Grüße\nGelo (unique)` }),
+    accept: (i, link) => ({ subject: `Deine Beta-Zusage für ${i.program || 'UNIQUEBABY'}`, body: `${hey(i)}\n\ngute Nachrichten: Du bist in der Beta von ${i.program || 'unserem Programm'} dabei – danke für dein Interesse!\n\n${link ? 'Hier kommst du an die Beta:\n' + link : 'Den Zugang bzw. Download schicke ich dir in Kürze zu.'}\n\nWenn dir etwas auffällt – Bug, Idee, komisches Verhalten – antworte einfach auf diese Mail. Genau dafür ist die Beta da.\n\nViel Spaß!` }),
+    decline: i => ({ subject: `Deine Beta-Anfrage für ${i.program || 'UNIQUEBABY'}`, body: `${hey(i)}\n\nvielen Dank für dein Interesse an ${i.program || 'unserem Programm'}. Die Beta starten wir gerade bewusst klein, deshalb kann ich dich im Moment leider nicht berücksichtigen.\n\nSobald neue Plätze frei sind oder die finale Version erscheint, melde ich mich.\n\nBeste Grüße` }),
+    reply: i => ({ subject: 'Re: ' + (i.extra && i.extra.subject ? i.extra.subject : i.type === 'auftrag' ? 'Deine Anfrage' : 'Deine Nachricht'), body: `${hey(i)}\n\nvielen Dank für deine Nachricht!\n\n\n\nBeste Grüße` }),
+    quote: i => ({ subject: 'Dein Projekt – Rückfrage & Angebot', body: `${hey(i)}\n\ndanke für deine Anfrage${i.extra && i.extra.kind ? ' (' + i.extra.kind + ')' : ''}! Klingt spannend.\n\nDamit ich dir ein faires Angebot machen kann, brauche ich noch kurz:\n– Umfang / Länge / Anzahl der Stücke\n– Gewünschter Termin\n– Referenzen oder Beispiele, die dir gefallen\n\nSobald ich das habe, melde ich mich mit einem konkreten Angebot.\n\nBeste Grüße` }),
     blank: () => ({ subject: '', body: '' })
   };
   function composeModal({ to, item, tpl, status, withLink, onSent }) {
     const t = tpl; const toIn = h('input', { type: 'email', value: to || '', readOnly: !!item, placeholder: 'empfaenger@mail.de' }), subIn = h('input', { type: 'text', value: t.subject }), body = h('textarea', { rows: 12 }); body.value = t.body;
     const link = withLink ? h('input', { type: 'url', placeholder: 'https://… (Download / Zugang, optional)' }) : null;
     if (link) link.addEventListener('input', () => { const n = TPL.accept(item, link.value.trim()); body.value = n.body; });
+    const nm = Z.nameField(); const ai = Z.aiBox({ ctx: () => (item ? `Antwort an ${item.name || item.email} (${item.type}${item.program ? ', ' + item.program : ''}). Original-Nachricht: ${(item.message || '').slice(0, 600)}` : (toIn.value ? 'Empfänger: ' + toIn.value : '')), apply: r => { if (r.subject) subIn.value = r.subject; body.value = r.body; } });
     const send = h('button', { class: 'btn pri', async onclick() {
       send.disabled = true; send.textContent = 'Sende …';
-      try { const j = await api('send_mail', { to: toIn.value.trim(), subject: subIn.value.trim(), body: body.value, id: item && item.id, status }); m.close(); toast('Mail gesendet ✓'); onSent && onSent(j.item); }
+      try { const j = await api('send_mail2', { to: toIn.value.trim(), subject: subIn.value.trim(), body: body.value, id: item && item.id, status, name: nm.get() }); nm.remember(); m.close(); toast('Mail gesendet ✓'); onSent && onSent(j.item); }
       catch (e) { send.disabled = false; send.textContent = 'Senden'; toast(e.message); }
     } }, 'Senden');
     const m = modal(status === 'accepted' ? 'Beta annehmen' : status === 'declined' ? 'Beta ablehnen' : 'E-Mail senden', h('div', {},
       D.demo ? h('div', { class: 'note', style: 'margin-bottom:12px' }, 'Demo-Modus: Es wird nichts versendet.') : null,
-      h('label', { class: 'fld' }, h('span', 'An'), toIn), link ? h('label', { class: 'fld' }, h('span', 'Link zur Beta'), link) : null, h('label', { class: 'fld' }, h('span', 'Betreff'), subIn), h('label', { class: 'fld' }, h('span', 'Text (Signatur wird automatisch angehängt)'), body),
-      h('div', { class: 'note' }, 'Absender: ', h('b', 'support@uniquebaby.de'), ' · Antworten landen direkt in deinem Postfach.')), [h('button', { class: 'btn', onclick: () => m.close() }, 'Abbrechen'), send]);
+      h('label', { class: 'fld' }, h('span', 'An'), toIn), nm.el, link ? h('label', { class: 'fld' }, h('span', 'Link zur Beta'), link) : null, h('label', { class: 'fld' }, h('span', 'Betreff'), subIn), h('label', { class: 'fld' }, h('span', 'Text (Signatur wird automatisch angehängt)'), body),
+      ai, h('div', { class: 'note', style: 'margin-top:10px' }, 'Absender: ', h('b', 'support@uniquebaby.de'), ' · Signatur mit deinem Namen wird automatisch angehängt · Antworten landen im Postfach.')), [h('button', { class: 'btn', onclick: () => m.close() }, 'Abbrechen'), h('button', { class: 'btn', onclick: () => Z.sigPreview(nm.get()) }, 'Signatur'), send]);
+    m.classList.add('wide');
     return m;
   }
   async function inbox(id) {
@@ -218,6 +224,7 @@ export function makeDash(C) {
         h('button', { class: 'btn sm ghost', onclick: () => setStatus('accepted') }, 'ohne Mail annehmen'), h('button', { class: 'btn sm ghost', onclick: () => setStatus('declined') }, 'ohne Mail ablehnen'));
       else act.push(h('button', { class: 'btn pri', onclick: () => composeModal({ to: i.email, item: i, tpl: TPL.reply(i), status: i.type === 'kontakt' ? 'replied' : 'quote', onSent: it => mailed(it, i.type === 'kontakt' ? 'replied' : 'quote') }) }, 'Antworten'),
         i.type === 'auftrag' ? h('button', { class: 'btn', onclick: () => composeModal({ to: i.email, item: i, tpl: TPL.quote(i), status: 'quote', onSent: it => mailed(it, 'quote') }) }, 'Angebot / Rückfrage') : null);
+      if (i.type !== 'beta' || i.status === 'accepted') act.push(h('button', { class: 'btn sm', onclick: () => Z.convertInbox(i.id) }, '→ Projekt / Auftrag anlegen'));
       detail.replaceChildren(...[
         h('a', { class: 'back', href: '#/inbox' }, '← Zurück'),
         h('div', { class: 'dh' }, h('div', {}, h('h2', i.name || i.email), h('a', { class: 'dom', href: 'mailto:' + i.email }, i.email), ' ', h('button', { class: 'lnk', onclick: () => copy(i.email) }, 'kopieren')), h('div', { class: 'sp' }), h('span', { class: 'chip t-' + i.type }, i.type === 'auftrag' ? 'Auftrag' : TYPES[i.type]), h('span', { class: 'chip st-' + i.status }, ST[i.status])),
@@ -271,14 +278,7 @@ export function makeDash(C) {
   }
 
   /* ================= E-Mail ================= */
-  function mail() {
-    clearTimers();
-    const to = h('input', { type: 'email', placeholder: 'empfaenger@mail.de' }), sub = h('input', { type: 'text', placeholder: 'Betreff' }), body = h('textarea', { rows: 14, placeholder: 'Deine Nachricht …' });
-    const tplSel = h('select', { onchange() { const k = tplSel.value; if (!k) return; const t = TPL[k]({ name: '', program: 'UBGrade', extra: {} }, ''); sub.value = t.subject; body.value = t.body; } }, h('option', { value: '' }, 'Vorlage wählen …'), h('option', { value: 'reply' }, 'Antwort'), h('option', { value: 'quote' }, 'Angebot / Rückfrage (Auftrag)'), h('option', { value: 'accept' }, 'Beta-Zusage'), h('option', { value: 'decline' }, 'Beta-Absage'));
-    const send = h('button', { class: 'btn pri', async onclick() { send.disabled = true; try { await api('send_mail', { to: to.value.trim(), subject: sub.value.trim(), body: body.value }); toast('Mail gesendet ✓'); sub.value = body.value = ''; } catch (e) { toast(e.message); } send.disabled = false; } }, 'Senden');
-    C.mount(layout('m', head('E-Mail', 'Direkt aus dem Panel als support@uniquebaby.de schreiben.'), h('div', { class: 'g2' }, h('div', { class: 'card' }, h('label', { class: 'fld' }, h('span', 'Vorlage'), tplSel), h('label', { class: 'fld' }, h('span', 'An'), to), h('label', { class: 'fld' }, h('span', 'Betreff'), sub), h('label', { class: 'fld' }, h('span', 'Nachricht'), body), h('div', { class: 'row' }, send, D.demo ? h('span', { class: 'sub' }, 'Demo-Modus: wird nicht gesendet') : null)),
-      h('div', { class: 'card' }, h('h2', 'So läuft die Mail-Anbindung'), h('ul', { class: 'steps' }, h('li', h('b', 'Senden: '), 'Das Panel schickt über deinen Webserver mit Absender ', h('b', 'support@uniquebaby.de'), '. Anfragen aus den Formularen bekommst du dort ebenfalls als Mail.'), h('li', h('b', 'Antworten: '), 'Wenn jemand antwortet, landet das in deinem normalen support@-Postfach (Reply-To ist gesetzt).'), h('li', h('b', 'Zustellung: '), 'Für beste Zustellung sollten SPF/DKIM für uniquebaby.de bei united-domains aktiv sein.'), h('li', h('b', 'Verlauf: '), 'Mails aus der Inbox werden am Vorgang gespeichert.'))))));
-  }
+  function mail(tab) { return Z.mail(tab); }
 
   /* ================= Einstellungen / App ================= */
   let deferred = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; document.getElementById('installBtn')?.removeAttribute('hidden'); });
@@ -297,6 +297,7 @@ export function makeDash(C) {
       h('div', { class: 'card' }, h('h2', 'Verbindung'), h('div', { class: 'row', style: 'margin:10px 0 14px' }, h('span', 'Backend uniquebaby.de/api'), stat), h('div', { class: 'row' }, demoBtn), h('p', { class: 'sub', style: 'margin-top:12px' }, 'Ohne erreichbare API zeigt das Panel Beispieldaten – deutlich gekennzeichnet als „Demo-Daten“.')),
       h('div', { class: 'card' }, h('h2', 'Eigene Besuche ausblenden'), h('p', { class: 'sub' }, 'Setzt ein Cookie auf .uniquebaby.de nur für dich, damit deine Klicks die Statistik nicht verfälschen. Besucher bekommen nie ein Cookie.'), h('div', { class: 'row', style: 'margin-top:14px' }, selfBtn)),
       h('div', { class: 'card' }, h('h2', 'Tracking für neue Seiten'), h('p', { class: 'sub' }, 'Cookiefrei, ohne IP-Speicherung, respektiert „Do Not Track“. Smart-Link-Seiten bekommen den Zähler automatisch. Für alles andere vor ', h('code', '</body>'), ':'), h('pre', { class: 'code' }, snippet), h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => copy(snippet) }, 'Kopieren'))))));
+    const g2 = document.querySelector('.wrap .g2'); if (g2) Z.settingsCards(g2);
   }
 
   /* ================= Demo-Daten (nur wenn API nicht erreichbar) ================= */
@@ -318,8 +319,10 @@ export function makeDash(C) {
     if (a === 'send_mail') { const it = (D.demoItems || []).find(i => i.id === p.id); if (it) { it.thread.push({ t: new Date().toISOString(), dir: 'out', subject: p.subject, body: p.body }); if (p.status) it.status = p.status; } return { ok: true, item: it }; }
     if (a === 'social') return { ok: true, youtube: { handle: 'uniquebabygermany', url: 'https://www.youtube.com/@uniquebabygermany', title: 'UNIQUEBABY', subs: 415, views: 52340, videos: 38, source: 'api', configured: true, latest: [], comments: [{ author: '@beispiel', text: 'Der Beat geht richtig hart 🔥', likes: 3, at: new Date(Date.now() - 3600e3).toISOString(), url: 'https://youtube.com' }, { author: '@demo_user', text: 'Wann kommt das Video zu KEEPITCOMIN’?', likes: 1, at: new Date(Date.now() - 8 * 3600e3).toISOString(), url: 'https://youtube.com' }] }, instagram: { user: 'uniquebabygermany', url: 'https://www.instagram.com/uniquebabygermany/', followers: 1280, following: 310, posts: 96, source: 'manual' } };
     if (a === 'health') return { ok: true, sites: Object.keys(SITE_LABELS).filter(k => k !== 'all').map(host => ({ host, https: host !== 'admin.uniquebaby.de', days: 62, ms: 80 + Math.round(r() * 90), code: 200 })) };
-    return { ok: true };
+    return Z.demo(a, p);
   }
 
-  return { layout, overview, inbox, social, mail, settings, refreshBadge, clearTimers, D };
+  D.clearTimers = clearTimers; D.every = every;
+  const Z = makeZen({ C, D, api, layout, head, ic, bars, fmt, dmyfull, composeModal, TPL, backupPut: C.backupPut });
+  return { layout, overview, inbox, social, mail, settings, refreshBadge, clearTimers, D, today: Z.today, work: Z.work, cal: Z.cal, money: Z.money, ideas: Z.ideas };
 }

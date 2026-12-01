@@ -78,7 +78,7 @@ function loginView(msg) {
 function shell(active, ...content) { return D.layout(active, ...content); }
 const app = $('#app');
 function mount(el) { app.replaceChildren(el); scrollTo(0, 0); }
-const D = makeDash({ h, S, toast, modal, copy, ago, mount, can, route: () => route(), logout: m => logout(m), pwModal: () => pwModal() });
+const D = makeDash({ h, S, toast, modal, copy, ago, mount, can, route: () => route(), logout: m => logout(m), pwModal: () => pwModal(), backupPut: (path, text) => S.gh.putText(DATA, path, text, 'Backup ' + path) });
 async function route() {
   if (!S.user) return;
   D.clearTimers();
@@ -92,9 +92,14 @@ async function route() {
     if (hs[0] === 'releases') return await dashView();
     if (hs[0] === 'inbox') return await D.inbox(hs[1] || null);
     if (hs[0] === 'social') return await D.social();
-    if (hs[0] === 'mail') return D.mail();
+    if (hs[0] === 'mail') return await D.mail(hs[1]);
+    if (hs[0] === 'work') return await D.work(hs[1] || null);
+    if (hs[0] === 'cal') return await D.cal();
+    if (hs[0] === 'money') return await D.money();
+    if (hs[0] === 'ideas') return await D.ideas();
+    if (hs[0] === 'stats') return await D.overview();
     if (hs[0] === 'settings') return await D.settings();
-    return await D.overview();
+    return await D.today();
   } catch (e) { mount(shell('o', h('div', { class: 'card' }, h('h2', 'Fehler'), h('p', { class: 'sub' }, e.message || String(e)), h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn', onclick: () => route() }, 'Nochmal versuchen'))))); console.error(e); }
 }
 addEventListener('hashchange', route);

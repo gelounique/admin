@@ -1,6 +1,6 @@
 /* UB Admin – Service Worker: App-Shell offline, Daten immer frisch (nie API/GitHub cachen) */
-const V = 'ub-admin-v1';
-const SHELL = ['/', '/admin.css', '/dash.css', '/admin.js', '/dash.js', '/lib.js', '/render.js', '/platforms.json', '/templates.json', '/manifest.webmanifest', '/a/instrumentsans-latin-v.woff2', '/a/instrumentsans-latin-ext-v.woff2', '/a/ub-small.png', '/a/icon-192.png', '/a/favicon.svg'];
+const V = 'ub-admin-v2';
+const SHELL = ['/', '/admin.css', '/dash.css', '/admin.js', '/dash.js', '/zen.js', '/lib.js', '/render.js', '/platforms.json', '/templates.json', '/manifest.webmanifest', '/a/instrumentsans-latin-v.woff2', '/a/instrumentsans-latin-ext-v.woff2', '/a/ub-small.png', '/a/icon-192.png', '/a/favicon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

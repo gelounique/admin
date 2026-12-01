@@ -112,7 +112,7 @@ function ntfy(string $title, string $msg, string $click = ''): void {
 }
 
 /* ---------- Kleine Datei-Collections (data/col/<name>.json) ---------- */
-const ZEN_COLS = ['projects', 'events', 'money', 'machines', 'ideas', 'todos'];
+const ZEN_COLS = ['projects', 'events', 'money', 'ideas', 'todos'];
 function col_path(string $c): string { if (!in_array($c, ZEN_COLS, true)) fail('Unbekannte Sammlung.'); return ddir('col') . "/$c.json"; }
 function col_read(string $c): array { $f = col_path($c); if (!is_file($f)) return []; $d = json_decode((string)file_get_contents($f), true); return is_array($d) ? $d : []; }
 function col_write(string $c, array $rows): void { file_put_contents(col_path($c), json_encode(array_values($rows), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX); }

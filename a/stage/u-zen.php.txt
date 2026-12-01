@@ -6,7 +6,6 @@ const COL_KEYS = [
   'projects' => ['title', 'kind', 'status', 'customer', 'email', 'price', 'deadline', 'notes', 'tasks', 'links', 'videoUrl', 'clientNote', 'wishes', 'approved', 'token', 'srcId', 'created'],
   'events'   => ['title', 'start', 'end', 'place', 'note', 'kind'],
   'money'    => ['kind', 'date', 'title', 'amount', 'cat', 'receipt', 'projectId'],
-  'machines' => ['name', 'buy', 'buyDate', 'sell', 'sellDate', 'status', 'fees', 'note', 'img'],
   'ideas'    => ['text', 'link', 'imgs', 'done', 'tag', 'created'],
   'todos'    => ['text', 'due', 'done', 'created'],
 ];
