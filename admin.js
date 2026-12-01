@@ -2,7 +2,7 @@ import { render, renderAlias, PLATFORMS } from './render.js';
 import * as L from './lib.js';
 import { makeDash } from './dash.js';
 import { themeBtn, pullToRefresh } from './theme.js';
-import { initFx } from './fx.js';
+import { initFx, tableLabels } from './fx.js';
 const { GH, OWNER, DATA, ROOT_DOMAIN, PAGES_IPS } = L;
 
 /* ================= Helfer ================= */
@@ -196,7 +196,7 @@ async function editView(slug, isNew) {
   const dropper = (label, accept, onFile, current, onClear) => {
     const inp = h('input', { type: 'file', accept, multiple: false }); const box = h('div', { class: 'drop' });
     inp.onchange = async () => { if (!inp.files[0]) return; try { await onFile(inp.files[0]); draw(); changed(); } catch (e) { toast('Bild konnte nicht verarbeitet werden'); console.error(e); } inp.value = ''; };
-    const draw = () => { const cur = current(); box.replaceChildren(cur ? h('img', { src: assetUrl(cur) }) : null, h('label', { class: 'btn sm', style: 'cursor:pointer' }, cur ? 'Ersetzen' : label, inp), cur ? h('button', { type: 'button', class: 'btn sm bad', onclick: () => { onClear(); draw(); changed(); } }, 'Entfernen') : null); };
+    const draw = () => { const cur = current(); box.replaceChildren(...[cur ? h('img', { src: assetUrl(cur) }) : null, h('label', { class: 'btn sm', style: 'cursor:pointer' }, cur ? 'Ersetzen' : label, inp), cur ? h('button', { type: 'button', class: 'btn sm bad', onclick: () => { onClear(); draw(); changed(); } }, 'Entfernen') : null].filter(Boolean)); };
     draw(); return box;
   };
   const secVis = h('section', { class: 'card sec' }, h('h2', 'Titel & Cover'),
@@ -205,7 +205,7 @@ async function editView(slug, isNew) {
 
   /* --- Plattformen --- */
   const plBox = h('div'); const drawPl = () => {
-    plBox.replaceChildren(...R.platforms.map((p, i) => h('div', { class: 'pl' }, h('b', String(i + 1)), h('div', { class: 'row', style: 'flex-wrap:nowrap' }, h('span', { style: 'min-width:104px;font-weight:600' }, PLATFORMS[p.id] || p.id), bindT(h('input', { type: 'url', placeholder: 'https://…' }), () => p.url, v => p.url = v.trim())),
+    plBox.replaceChildren(...R.platforms.map((p, i) => h('div', { class: 'pl' }, h('b', String(i + 1)), h('div', { class: 'row plr' }, h('span', { class: 'pln' }, PLATFORMS[p.id] || p.id), bindT(h('input', { type: 'url', placeholder: 'https://…' }), () => p.url, v => p.url = v.trim())),
       h('div', { class: 'row', style: 'gap:4px;flex-wrap:nowrap' }, h('button', { type: 'button', class: 'btn sm', onclick: () => { if (i) { [R.platforms[i - 1], R.platforms[i]] = [R.platforms[i], R.platforms[i - 1]]; drawPl(); changed(); } } }, '↑'), h('button', { type: 'button', class: 'btn sm', onclick: () => { if (i < R.platforms.length - 1) { [R.platforms[i + 1], R.platforms[i]] = [R.platforms[i], R.platforms[i + 1]]; drawPl(); changed(); } } }, '↓'), h('button', { type: 'button', class: 'btn sm bad', onclick: () => { R.platforms.splice(i, 1); drawPl(); changed(); } }, '✕')))));
     const free = Object.keys(PLATFORMS).filter(id => !R.platforms.find(p => p.id === id) && S.icons[id]);
     if (free.length) { const sel = h('select', {}, free.map(id => h('option', { value: id }, PLATFORMS[id]))); plBox.append(h('div', { class: 'row', style: 'margin-top:10px' }, sel, h('button', { type: 'button', class: 'btn sm', onclick: () => { R.platforms.push({ id: sel.value, url: '' }); drawPl(); changed(); } }, '+ Plattform'))); }
@@ -420,7 +420,7 @@ async function activityView() {
   mount(shell('a', h('div', { class: 'head' }, h('div', {}, h1('Aktivität'), h('p', { class: 'sub' }, 'Letzte Veröffentlichungen aller Releases.'))), h('div', { class: 'card' }, h('ul', { class: 'tl' }, items.slice(0, 40).map(i => h('li', {}, h('time', 'vor ' + ago(i.t)), h('div', {}, h('b', i.r), ' · ', h('a', { href: i.u, target: '_blank', rel: 'noopener', style: 'color:var(--mu)' }, i.m))))))));
 }
 
-initFx();
+initFx(); tableLabels();
 boot();
 pullToRefresh(async () => { if (S.user) await route(); });
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => { }));

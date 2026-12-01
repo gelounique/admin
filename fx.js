@@ -40,3 +40,14 @@ export function initFx() {
   document.addEventListener('pointerleave', () => { document.documentElement.classList.remove('has-ubc'); on = 0; });
   (function f() { rx += (x - rx) * .2; ry += (y - ry) * .2; d.style.transform = `translate(${x}px,${y}px)`; rg.style.transform = `translate(${rx}px,${ry}px)`; requestAnimationFrame(f); })();
 }
+
+/* Tabellen: Spaltenlabels für die Mobil-Kartenansicht */
+export function tableLabels() {
+  const run = () => document.querySelectorAll('table.tbl').forEach(t => {
+    const hs = [...t.querySelectorAll('thead th')].map(x => x.textContent.trim());
+    if (!hs.length) return;
+    t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => { if (hs[i] && !td.dataset.l) td.dataset.l = hs[i]; }));
+  });
+  new MutationObserver(run).observe(document.body, { childList: true, subtree: true });
+  run();
+}
