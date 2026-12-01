@@ -16,6 +16,7 @@ const dmy = t => dt(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-d
 const dmyfull = t => dt(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 import { makeZen } from './zen.js';
+import { themeBtn, themeSeg } from './theme.js';
 export function makeDash(C) {
   const { h, S, toast, modal, copy, ago } = C;
   const D = { demo: false, forceDemo: false, apiOk: null, newCount: 0, timers: [] };
@@ -59,14 +60,14 @@ export function makeDash(C) {
     const link = (n, cls = '') => h('a', { href: n[0], class: cls + (n[2] === active ? ' on' : '') }, ic(n[2]), h('span', n[1]), n[2] === 'i' ? h('b', { class: 'badge', id: 'inboxBadge', hidden: !D.newCount }, D.newCount || '') : null);
     const moreOn = more.some(n => n[2] === active);
     const sheet = h('div', { class: 'sheet', hidden: true, onclick: e => { if (e.target === sheet) sheet.hidden = true; } },
-      h('div', { class: 'sheetIn' }, more.map(n => h('a', { href: n[0], onclick: () => sheet.hidden = true }, ic(n[2]), n[1])), h('button', { onclick: () => C.logout() }, 'Abmelden')));
+      h('div', { class: 'sheetIn' }, more.map(n => h('a', { href: n[0], onclick: () => sheet.hidden = true }, ic(n[2]), n[1])), h('div', { class: 'sheetTheme' }, h('span', 'Design'), themeSeg()), h('button', { onclick: () => C.logout() }, 'Abmelden')));
     return h('div', { class: 'app' },
       h('aside', { class: 'side' },
         h('a', { class: 'brand', href: '#/' }, h('img', { src: '/a/ub-small.png', alt: '' }), h('b', 'admin')),
         h('nav', {}, nav.map(n => link(n)), h('hr'), NAV2.filter(n => n[2] !== 'u' || C.can('users')).map(n => link(n))),
-        h('div', { class: 'who' }, h('div', {}, h('b', S.user.name), h('small', S.user.role === 'admin' ? 'Admin' : S.user.role)), h('button', { class: 'btn sm', onclick: C.pwModal, title: 'Passwort ändern' }, 'Passwort'), h('button', { class: 'btn sm', onclick: () => C.logout() }, 'Logout'))),
+        h('div', { class: 'who' }, h('div', {}, h('b', S.user.name), h('small', S.user.role === 'admin' ? 'Admin' : S.user.role)), h('button', { class: 'btn sm', onclick: C.pwModal, title: 'Passwort ändern' }, 'Passwort'), h('button', { class: 'btn sm', onclick: () => C.logout() }, 'Logout'), themeBtn('label'))),
       h('div', { class: 'main' },
-        h('header', { class: 'bar' }, h('a', { class: 'brand m', href: '#/' }, h('img', { src: '/a/ub-small.png', alt: '' })), siteSelect(), h('div', { class: 'sp' }), D.demo ? h('a', { class: 'demo', href: '#/settings', title: 'API nicht verbunden – es werden Beispieldaten angezeigt' }, 'Demo-Daten') : null),
+        h('header', { class: 'bar' }, h('a', { class: 'brand m', href: '#/' }, h('img', { src: '/a/ub-small.png', alt: '' })), siteSelect(), h('div', { class: 'sp' }), D.demo ? h('a', { class: 'demo', href: '#/settings', title: 'API nicht verbunden – es werden Beispieldaten angezeigt' }, 'Demo-Daten') : null, themeBtn('icon', 'btn')),
         h('main', { class: 'wrap' }, content)),
       h('nav', { class: 'tabs' }, NAV.slice(0, 4).map(n => link(n)), h('a', { href: '#', class: moreOn ? 'on' : '', onclick: e => { e.preventDefault(); sheet.hidden = !sheet.hidden; } }, ic('more'), h('span', 'Mehr'))), sheet);
   }
@@ -83,7 +84,7 @@ export function makeDash(C) {
     const area = k => line(k) + `L${x(n - 1).toFixed(1)} ${H - 22}L${x(0).toFixed(1)} ${H - 22}Z`;
     const grid = [0, .25, .5, .75, 1].map(f => { const yy = H - 22 - f * (H - 40); return `<line x1="0" x2="${W}" y1="${yy}" y2="${yy}"/>`; }).join('');
     const w = h('div', { class: 'chart' });
-    const s = svg(`<defs><linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><g class="grid">${grid}</g><path d="${area('visitors')}" fill="url(#gA)"/><path class="l2" d="${line('views')}"/><path class="l1" d="${line('visitors')}"/><line class="cur" y1="0" y2="${H - 22}" x1="-20" x2="-20"/>`, `0 0 ${W} ${H}`);
+    const s = svg(`<defs><linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><g class="grid">${grid}</g><path d="${area('visitors')}" fill="url(#gA)"/><path class="l2" d="${line('views')}"/><path class="l1" d="${line('visitors')}"/><line class="cur" y1="0" y2="${H - 22}" x1="-20" x2="-20"/>`, `0 0 ${W} ${H}`);
     s.setAttribute('preserveAspectRatio', 'none'); const cur = s.querySelector('.cur');
     const lab = h('div', { class: 'xl' }, series.map((p, i) => (i % Math.ceil(n / 6) === 0) ? h('span', { style: `left:${(x(i) / W * 100).toFixed(2)}%` }, opts.hourly ? hhmm(p.t) : dmy(p.t)) : null));
     const tip = h('div', { class: 'tip', hidden: true });
@@ -294,6 +295,7 @@ export function makeDash(C) {
       h('div', { class: 'card' }, h('h2', 'Als App installieren'), h('p', { class: 'sub' }, standalone ? 'Du nutzt das Panel gerade als installierte App. ✓' : 'Eigenes Fenster, eigenes Icon, Badge für neue Anfragen.'),
         h('div', { class: 'row', style: 'margin:14px 0' }, h('button', { class: 'btn pri', id: 'installBtn', hidden: !deferred || standalone, async onclick() { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; C.route(); } }, 'Jetzt installieren')),
         h('ul', { class: 'steps' }, h('li', h('b', 'Brave / Chrome (Windows, Mac): '), 'Adressleiste → Installieren-Symbol (Monitor mit Pfeil) oder Menü ⋮ → „Speichern und teilen“ → „Seite als App installieren“.'), h('li', h('b', 'iPhone (Safari): '), 'Teilen-Symbol → „Zum Home-Bildschirm“ → „Hinzufügen“. Öffnet dann ohne Browserleiste. (Nur in Safari, nicht im Brave-iOS-Browser.)'), h('li', h('b', 'Android: '), 'Menü ⋮ → „App installieren“.')), ios && !standalone ? h('div', { class: 'note', style: 'margin-top:12px' }, 'Du bist auf dem iPhone: Safari → Teilen → „Zum Home-Bildschirm“.') : null),
+      h('div', { class: 'card' }, h('h2', 'Design'), h('p', { class: 'sub' }, 'Hell, Dunkel oder automatisch nach iPhone/Windows-Einstellung. Gilt für die ganze Zentrale.'), h('div', { class: 'row', style: 'margin-top:12px' }, themeSeg())),
       h('div', { class: 'card' }, h('h2', 'Verbindung'), h('div', { class: 'row', style: 'margin:10px 0 14px' }, h('span', 'Backend uniquebaby.de/api'), stat), h('div', { class: 'row' }, demoBtn), h('p', { class: 'sub', style: 'margin-top:12px' }, 'Ohne erreichbare API zeigt das Panel Beispieldaten – deutlich gekennzeichnet als „Demo-Daten“.')),
       h('div', { class: 'card' }, h('h2', 'Eigene Besuche ausblenden'), h('p', { class: 'sub' }, 'Setzt ein Cookie auf .uniquebaby.de nur für dich, damit deine Klicks die Statistik nicht verfälschen. Besucher bekommen nie ein Cookie.'), h('div', { class: 'row', style: 'margin-top:14px' }, selfBtn)),
       h('div', { class: 'card' }, h('h2', 'Tracking für neue Seiten'), h('p', { class: 'sub' }, 'Cookiefrei, ohne IP-Speicherung, respektiert „Do Not Track“. Smart-Link-Seiten bekommen den Zähler automatisch. Für alles andere vor ', h('code', '</body>'), ':'), h('pre', { class: 'code' }, snippet), h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => copy(snippet) }, 'Kopieren'))))));

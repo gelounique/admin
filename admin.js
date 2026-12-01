@@ -1,6 +1,7 @@
 import { render, renderAlias, PLATFORMS } from './render.js';
 import * as L from './lib.js';
 import { makeDash } from './dash.js';
+import { themeBtn, pullToRefresh } from './theme.js';
 const { GH, OWNER, DATA, ROOT_DOMAIN, PAGES_IPS } = L;
 
 /* ================= Helfer ================= */
@@ -71,7 +72,7 @@ function loginView(msg) {
   },
     h('a', { class: 'brand', href: '/' }, h('img', { src: '/a/ub-small.png', alt: 'UNIQUEBABY' }), h('b', 'admin')),
     h('label', { class: 'fld' }, h('span', 'E-Mail'), email), h('label', { class: 'fld' }, h('span', 'Passwort'), pw), tokFld, err, btn);
-  return h('div', { class: 'login' }, f);
+  return h('div', { class: 'login' }, f, themeBtn('icon', 'btn'));
 }
 
 /* ================= Shell + Router ================= */
@@ -419,4 +420,5 @@ async function activityView() {
 }
 
 boot();
+pullToRefresh(async () => { if (S.user) await route(); });
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => { }));

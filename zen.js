@@ -205,7 +205,7 @@ export function makeZen(X) {
   Z.money = async function () {
     D.clearTimers(); const F = { tab: 'belege', year: String(new Date().getFullYear()) }; try { F.tab = sessionStorage.getItem('ubadm.mt') || 'belege'; } catch (e) { }
     const nb = h('button', { class: 'btn pri sm', onclick: () => moneyModal({}) }, '+ Beleg');
-    const box = pageBox('g', 'Geld', 'Einnahmen, Ausgaben und Belegfotos – nur UNIQUEBABY, komplett getrennt von der MARES Projects GmbH.', nb); let M = [];
+    const box = pageBox('g', 'Geld', 'Einnahmen, Ausgaben, Belegfotos – nur UNIQUEBABY.', nb); let M = [];
     const draw = () => { box.replaceChildren(belege()); };
     const belege = () => {
       const years = [...new Set(M.map(x => (x.date || '').slice(0, 4)).concat(F.year))].filter(Boolean).sort().reverse(); const ys = M.filter(x => (x.date || '').startsWith(F.year)).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
