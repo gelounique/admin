@@ -42,7 +42,9 @@ export function makeDash(C) {
       D.demo = false; D.apiOk = true; return j;
     } catch (e) {
       if (e.status) throw e;                               // echte API-Antwort mit Fehler (401, 429 …)
-      D.demo = true; D.apiOk = false; return demoApi(a, p); // nicht erreichbar -> Demo-Daten, klar gekennzeichnet
+      // Senden/Speichern nie still als Demo „erfolgreich“ melden – sonst steht „gesendet“ da, obwohl nichts rausging
+      if (/^(send|news_send|news_add|smtp_|settings_set|col_save|col_del|item_|inbox_|upload|release|backup)/.test(a)) throw new Error('Keine Verbindung zum Server – nichts gesendet/gespeichert. Bitte nochmal versuchen.');
+      D.demo = true; D.apiOk = false; return demoApi(a, p); // nur Lesen: nicht erreichbar -> Demo-Daten, klar gekennzeichnet
     }
   }
 
