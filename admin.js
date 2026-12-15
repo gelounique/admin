@@ -164,9 +164,9 @@ async function route() {
     if (hs[0] === 'sites') return await sitesView();
     if (hs[0] === 'activity') return await activityView();
     if (hs[0] === 'releases') return await dashView();
-    if (hs[0] === 'inbox') return await D.inbox(hs[1] || null);
+    if (hs[0] === 'inbox') return await D.inbox(hs[1] || null, hs[2] || null);
     if (hs[0] === 'social') return await D.social();
-    if (hs[0] === 'mail') return await D.mail(hs[1]);
+    if (hs[0] === 'mail') return await D.mail(hs[1], hs[2] || null);
     if (hs[0] === 'work') return await D.work(hs[1] || null);
     if (hs[0] === 'cal') return await D.cal();
     if (hs[0] === 'money') return await D.money();

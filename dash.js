@@ -195,8 +195,13 @@ export function makeDash(C) {
     m.classList.add('wide');
     return m;
   }
-  async function inbox(id) {
+  async function inbox(id, sub) {
     clearTimers();
+    if (id === 'gesendet') {   // Gesendet-Ansicht innerhalb der Inbox
+      const box = h('div', {}); C.mount(layout('i', head('Inbox', 'Alles, was du aus dem Panel über support@uniquebaby.de verschickt hast.'), box));
+      box.append(h('div', { class: 'seg wide', style: 'margin-bottom:14px' }, h('a', { class: 'segl', href: '#/inbox' }, 'Anfragen'), h('a', { class: 'segl on', href: '#/inbox/gesendet' }, 'Gesendet')));
+      const inner = h('div', {}); box.append(inner); return Z.sentPanel(inner, '#/inbox/gesendet', sub);
+    }
     const box = h('div', { class: 'inbox' + (id ? ' det' : '') }); let items = [], counts = {};
     const F = { type: 'all', status: 'open' }; try { Object.assign(F, JSON.parse(sessionStorage.getItem('ubadm.if') || '{}')); } catch (e) { }
     C.mount(layout('i', head('Inbox', 'Beta-Anfragen, Kontaktanfragen und Aufträge von allen Seiten.', h('button', { class: 'btn sm', onclick: () => load() }, 'Neu laden')), box));
@@ -207,6 +212,7 @@ export function makeDash(C) {
     function drawList() {
       const vis = visible(); const cnt = t => items.filter(i => (S.site === 'all' || i.site === S.site) && (t === 'all' || i.type === t) && i.status === 'new').length;
       list.replaceChildren(
+        h('div', { class: 'seg wide', style: 'margin-bottom:10px' }, h('a', { class: 'segl on', href: '#/inbox' }, 'Anfragen'), h('a', { class: 'segl', href: '#/inbox/gesendet' }, 'Gesendet')),
         h('div', { class: 'seg wide' }, [['all', 'Alle'], ['beta', 'Beta'], ['kontakt', 'Kontakt'], ['auftrag', 'Aufträge']].map(([v, t]) => h('button', { class: F.type === v ? 'on' : '', onclick() { F.type = v; saveF(); drawList(); } }, t, cnt(v) ? h('b', { class: 'n' }, cnt(v)) : null))),
         h('div', { class: 'chips fl' }, [['open', 'Offen'], ['new', 'Neu'], ['accepted', 'Angenommen'], ['declined', 'Abgelehnt'], ['done', 'Erledigt'], ['all', 'Alle']].map(([v, t]) => h('button', { class: 'chip btnchip' + (F.status === v ? ' sel' : ''), onclick() { F.status = v; saveF(); drawList(); } }, t))),
         vis.length ? h('ul', { class: 'rows' }, vis.map(i => h('li', {}, h('a', { href: '#/inbox/' + i.id, class: (i.id === id ? 'on ' : '') + (i.status === 'new' ? 'unread' : '') },

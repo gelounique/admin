@@ -254,12 +254,39 @@ export function makeZen(X) {
   };
 
   /* ================= MAIL + NEWSLETTER ================= */
-  Z.mail = async function (tab) {
-    D.clearTimers(); tab = ['einzeln', 'news', 'subs'].includes(tab) ? tab : 'einzeln';
+  Z.mail = async function (tab, sub) {
+    D.clearTimers(); tab = ['einzeln', 'gesendet', 'news', 'subs'].includes(tab) ? tab : 'einzeln';
     const box = pageBox('m', 'E-Mail', 'Einzelmails und Newsletter – immer mit deiner Signatur.');
-    const tabs = h('div', { class: 'seg', style: 'margin-bottom:14px' }, [['einzeln', 'Einzelmail'], ['news', 'Newsletter'], ['subs', 'Abonnenten']].map(([v, t]) => h('a', { class: 'segl' + (tab === v ? ' on' : ''), href: '#/mail/' + v }, t)));
+    const tabs = h('div', { class: 'seg', style: 'margin-bottom:14px;flex-wrap:wrap;max-width:100%' }, [['einzeln', 'Schreiben'], ['gesendet', 'Gesendet'], ['news', 'Newsletter'], ['subs', 'Abos']].map(([v, t]) => h('a', { class: 'segl' + (tab === v ? ' on' : ''), href: '#/mail/' + v }, t)));
     const body = h('div', {}); box.replaceChildren(tabs, body);
-    if (tab === 'einzeln') single(body); else { const N = await api('news_list'); tab === 'news' ? newsletter(body, N) : subscribers(body, N); }
+    if (tab === 'einzeln') single(body); else if (tab === 'gesendet') Z.sentPanel(body, '#/mail/gesendet', sub); else { const N = await api('news_list'); tab === 'news' ? newsletter(body, N) : subscribers(body, N); }
+  };
+  /* Gesendet: Liste + Detail (wird in Inbox und E-Mail genutzt) */
+  Z.sentPanel = async function (host, base, sel) {
+    host.replaceChildren(h('div', { class: 'card sk', style: 'height:300px' }));
+    let j; try { j = await api('sent_list'); } catch (e) { host.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'sub' }, e.message))); return; }
+    const rows = j.rows || []; let q = '';
+    const box = h('div', { class: 'inbox' + (sel ? ' det' : '') }), list = h('div', { class: 'card ilist' }), det = h('div', { class: 'card idet' });
+    const search = h('input', { type: 'search', placeholder: 'Suchen (Empfänger, Betreff) …', style: 'width:100%;margin-bottom:10px;background:var(--p2);border:1px solid var(--ln);border-radius:14px;padding:11px 14px;outline:none', oninput() { q = search.value.trim().toLowerCase(); drawL(); } });
+    const stat = r => !r.ok ? h('span', { class: 'chip bad' }, 'Fehler') : r.old ? h('span', { class: 'chip' }, 'alt') : r.imap === true ? h('span', { class: 'chip ok' }, h('i'), 'gesendet') : h('span', { class: 'chip warn' }, 'gesendet · nicht im Postfach');
+    function drawL() {
+      const vis = rows.filter(r => !q || (r.to + ' ' + r.subject + ' ' + (r.item_name || '')).toLowerCase().includes(q));
+      list.replaceChildren(search, vis.length ? h('ul', { class: 'rows' }, vis.map(r => h('li', {}, h('a', { href: base + '/' + encodeURIComponent(r.id), class: r.id === sel ? 'on' : '' },
+        h('div', { class: 'r1' }, h('b', r.item_name || r.to), h('small', dmyfull(r.t))), h('div', { class: 'r2' }, stat(r)), h('p', r.subject || '(ohne Betreff)'))))) : h('p', { class: 'empty' }, rows.length ? 'Nichts gefunden.' : 'Noch nichts gesendet.'));
+    }
+    function drawD() {
+      const r = rows.find(x => x.id === sel);
+      if (!r) { det.replaceChildren(h('div', { class: 'emptyBig' }, h('p', 'Wähle links eine gesendete Mail aus.'))); return; }
+      det.replaceChildren(...[h('a', { class: 'back', href: base }, '← Zurück'),
+        h('div', { class: 'dh' }, h('div', {}, h('h2', r.subject || '(ohne Betreff)'), h('span', { class: 'dom' }, 'an ', h('a', { href: 'mailto:' + r.to }, r.to))), h('div', { class: 'sp' }), stat(r)),
+        h('div', { class: 'meta' }, [['Gesendet', dmyfull(r.t)], ['Von', (r.name ? r.name + ' · ' : '') + (r.from || 'support@uniquebaby.de')], r.item_name && ['Anfrage', r.item_name], ['Postfach', r.imap === true ? 'in „Gesendet“ gespeichert ✓' : r.old ? 'vor diesem Update gesendet' : (r.imap || 'nicht gespeichert')]].filter(Boolean).map(([k, v]) => h('div', {}, h('small', k), h('b', v)))),
+        r.ok ? null : h('div', { class: 'note warn', style: 'margin:12px 0' }, 'Nicht zugestellt: ' + (r.err || 'unbekannter Fehler')),
+        h('div', { class: 'msg', style: 'white-space:pre-wrap' }, r.text != null ? r.text : h('i', 'Text wurde vor diesem Update nicht gespeichert.')),
+        h('div', { class: 'acts' }, r.item ? h('a', { class: 'btn sm', href: '#/inbox/' + r.item }, 'Zur Anfrage') : null,
+          h('button', { class: 'btn sm', onclick: () => X.composeModal({ to: r.to, tpl: { subject: /^(re|aw):/i.test(r.subject || '') ? r.subject : 'Re: ' + (r.subject || ''), body: '' } }) }, 'Neue Mail an ' + r.to.split('@')[0]),
+          r.text != null ? h('button', { class: 'btn sm', onclick: () => X.composeModal({ to: r.to, tpl: { subject: r.subject, body: r.text } }) }, 'Nochmal senden') : null)].filter(Boolean));
+    }
+    box.replaceChildren(list, det); host.replaceChildren(...[box, j.folder ? h('p', { class: 'sub', style: 'margin-top:10px' }, 'Kopien landen im Postfach-Ordner „' + j.folder + '“ – sichtbar im united-domains-Webmailer.') : null].filter(Boolean)); drawL(); drawD();
   };
   const TPLS = (typeof X.TPL === 'object') ? X.TPL : {};
   function single(body) {
