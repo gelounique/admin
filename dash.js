@@ -301,7 +301,7 @@ export function makeDash(C) {
       h('div', { class: 'card' }, h('h2', 'Verbindung'), h('div', { class: 'row', style: 'margin:10px 0 14px' }, h('span', 'Backend uniquebaby.de/api'), stat), h('div', { class: 'row' }, demoBtn), h('p', { class: 'sub', style: 'margin-top:12px' }, 'Ohne erreichbare API zeigt das Panel Beispieldaten – deutlich gekennzeichnet als „Demo-Daten“.')),
       h('div', { class: 'card' }, h('h2', 'Eigene Besuche ausblenden'), h('p', { class: 'sub' }, 'Setzt ein Cookie auf .uniquebaby.de nur für dich, damit deine Klicks die Statistik nicht verfälschen. Besucher bekommen nie ein Cookie.'), h('div', { class: 'row', style: 'margin-top:14px' }, selfBtn)),
       h('div', { class: 'card' }, h('h2', 'Tracking für neue Seiten'), h('p', { class: 'sub' }, 'Cookiefrei, ohne IP-Speicherung, respektiert „Do Not Track“. Smart-Link-Seiten bekommen den Zähler automatisch. Für alles andere vor ', h('code', '</body>'), ':'), h('pre', { class: 'code' }, snippet), h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => copy(snippet) }, 'Kopieren'))))));
-    const g2 = document.querySelector('.wrap .g2'); if (g2) Z.settingsCards(g2);
+    const g2 = document.querySelector('.wrap .g2'); if (g2) { Z.settingsCards(g2); if (C.accountCards) C.accountCards(g2); }
   }
 
   /* ================= Demo-Daten (nur wenn API nicht erreichbar) ================= */

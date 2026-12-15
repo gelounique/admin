@@ -33,54 +33,126 @@ const vkey = e => 'ubadm.vault.' + e;
 const FRAME = ['frame.css', 'frame.js', 'instrumentsans-latin-v.woff2', 'instrumentsans-latin-ext-v.woff2', 'unifrakturmaguntia-latin.woff2', 'uniquebaby.png', 'ub-small.png'];
 const ROOTF = ['favicon.ico', 'favicon.svg', 'apple-touch-icon.png'];
 
-/* ================= Login / Session ================= */
-let fails = 0, idleT = 0;
-function resetIdle() { clearTimeout(idleT); if (S.user) idleT = setTimeout(() => logout('Wegen Inaktivität abgemeldet.'), 30 * 60 * 1000); }
-['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, resetIdle, { passive: true }));
-function logout(msg) { S.gh = null; S.user = null; S.reg = null; S.rels = {}; location.hash = ''; boot(msg); }
-
-async function login(email, pw, tokIn) {
-  let token, vault = null; try { vault = JSON.parse(localStorage.getItem(vkey(email)) || 'null'); } catch (e) { }
-  if (vault) { try { token = await L.unseal(pw, vault); } catch (e) { throw new Error('E-Mail oder Passwort stimmt nicht.'); } }
-  else { if (!tokIn) throw new Error('Beim ersten Login auf diesem Gerät brauche ich zusätzlich deinen GitHub-Token.'); token = tokIn; }
-  const gh = new GH(token); let users;
-  try { users = await gh.json(DATA, 'users.json'); }
-  catch (e) { if (e.status === 401) { if (vault) localStorage.removeItem(vkey(email)); throw new Error('GitHub-Token ungültig oder abgelaufen – bitte neuen eingeben.'); } throw new Error('Kein Zugriff auf die Admin-Daten (' + e.message + ').'); }
-  if (!users) throw new Error('Benutzerdaten nicht gefunden.');
-  const u = users.users.find(x => x.email === email);
-  if (!u || !(await L.verifyPw(pw, u.hash))) throw new Error('E-Mail oder Passwort stimmt nicht.');
-  if (!vault) localStorage.setItem(vkey(email), JSON.stringify(await L.seal(pw, token)));
-  S.gh = gh; S.user = { email, name: u.name, role: u.role }; fails = 0; resetIdle();
+/* ================= Login / Session (eigene Konten, Face ID, Token nur auf dem Server) ================= */
+const API = 'https://uniquebaby.de/api/admin.php', LOGIN = 'https://uniquebaby.de/api/login.php', SK = 'ubadm.sess';
+let fails = 0;
+const sessGet = () => { try { return localStorage.getItem(SK) || ''; } catch (e) { return ''; } };
+async function post(url, body, tok) {
+  let r; try { r = await fetch(url, { method: 'POST', headers: Object.assign({ 'Content-Type': 'text/plain' }, tok ? { 'X-UB-Token': tok } : {}), body: JSON.stringify(body) }); }
+  catch (e) { throw new Error('Keine Verbindung zum Server.'); }
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || j.ok === false) { const e = new Error((j && j.error) || 'Fehler ' + r.status); e.status = r.status; e.code = j && j.code; throw e; }
+  return j;
+}
+const apiCall = (a, p = {}) => post(API, Object.assign({ a }, p), sessGet()).catch(e => { if (e.status === 401 && S.user) { setTimeout(() => logout('Sitzung abgelaufen – bitte neu anmelden.', false), 0); } throw e; });
+function setSession(j) {
+  try { localStorage.setItem(SK, j.session); Object.keys(localStorage).filter(k => k.startsWith('ubadm.vault.')).forEach(k => localStorage.removeItem(k)); } catch (e) { }
+  S.user = { email: j.user.email, name: j.user.name, role: j.user.role }; S.gh = new L.ProxyGH(j.session, apiCall); fails = 0;
   try { if (!/(^|; )ub_self=/.test(document.cookie)) document.cookie = 'ub_self=1; domain=.uniquebaby.de; path=/; max-age=31536000; SameSite=Lax; Secure'; } catch (e) { }
+}
+async function resume() {
+  const t = sessGet(); if (!t) return false;
+  try { const j = await post(API, { a: 'me' }, t); if (!j.acct) throw new Error('alt'); setSession({ session: t, user: j.user }); return true; }
+  catch (e) { if (e.status === 401 || e.message === 'alt') { try { localStorage.removeItem(SK); } catch (x) { } } return false; }
+}
+function logout(msg, server = true) {
+  const t = sessGet(); if (server && t) post(API, { a: 'logout' }, t).catch(() => { });
+  try { localStorage.removeItem(SK); } catch (e) { }
+  S.gh = null; S.user = null; S.reg = null; S.rels = {}; location.hash = ''; boot(msg);
+}
+async function login(email, pw, tokIn, name) {
+  try { setSession(await post(LOGIN, { a: 'login', email, password: pw })); }
+  catch (e) {
+    if (e.code !== 'setup') throw e;
+    // Einmalige Einrichtung: GitHub-Token wandert auf den Server (aus dem alten Tresor dieses Geräts oder einmal eingegeben)
+    let token = tokIn, vault = null; try { vault = JSON.parse(localStorage.getItem(vkey(email)) || 'null'); } catch (x) { }
+    if (!token && vault) { try { token = await L.unseal(pw, vault); } catch (x) { } }
+    if (!token) { const x = new Error('Einmalige Einrichtung: Bitte ein letztes Mal deinen GitHub-Token eingeben. Danach nie wieder – auf keinem Gerät.'); x.code = 'needtoken'; throw x; }
+    setSession(await post(LOGIN, { a: 'migrate', token, email, password: pw, name }));
+    toast('Eingerichtet ✓ – ab jetzt reichen E-Mail + Passwort (oder Face ID)');
+  }
+}
+const pkOk = () => !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
+const pkPlatform = async () => { try { return pkOk() && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch (e) { return false; } };
+const pkLabel = () => /iPhone|iPad|Mac/.test(navigator.userAgent) ? 'Face ID / Touch ID' : /Windows/.test(navigator.userAgent) ? 'Windows Hello' : 'Passkey';
+async function pkLogin() {
+  const o = await post(LOGIN, { a: 'pk_begin' }), pk = o.publicKey;
+  const c = await navigator.credentials.get({ publicKey: { challenge: L.unb64u(pk.challenge), rpId: pk.rpId, userVerification: 'required', timeout: pk.timeout, allowCredentials: [] } });
+  if (!c) throw new Error('Abgebrochen.');
+  const r = c.response;
+  setSession(await post(LOGIN, { a: 'pk_finish', id: c.id, clientDataJSON: L.b64u(r.clientDataJSON), authenticatorData: L.b64u(r.authenticatorData), signature: L.b64u(r.signature) }));
+}
+async function pkRegister(name) {
+  const o = await apiCall('pk_reg_begin'), pk = o.publicKey;
+  const c = await navigator.credentials.create({ publicKey: Object.assign({}, pk, { challenge: L.unb64u(pk.challenge), user: Object.assign({}, pk.user, { id: L.unb64u(pk.user.id) }), excludeCredentials: (pk.excludeCredentials || []).map(x => ({ type: 'public-key', id: L.unb64u(x.id) })) }) });
+  if (!c) throw new Error('Abgebrochen.');
+  await apiCall('pk_reg_finish', { clientDataJSON: L.b64u(c.response.clientDataJSON), attestationObject: L.b64u(c.response.attestationObject), name: name || '' });
+}
+const pkErr = e => (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) ? 'Abgebrochen.' : (e && e.name === 'InvalidStateError') ? 'Auf diesem Gerät ist schon ein Passkey eingerichtet.' : (e.message || String(e));
+async function offerFaceId() {
+  const k = 'ubadm.pkoffer.' + S.user.email; try { if (localStorage.getItem(k)) return; } catch (e) { }
+  if (!(await pkPlatform())) return;
+  const m = modal(pkLabel() + ' einrichten?', h('p', { class: 'sub', style: 'margin-top:8px' }, 'Dann meldest du dich auf diesem Gerät nur noch mit ' + pkLabel() + ' an – ohne Passwort. Auf dem iPhone und Mac synchronisiert der iCloud-Schlüsselbund den Zugang automatisch.'), [
+    h('button', { class: 'btn', onclick: () => { try { localStorage.setItem(k, 'no'); } catch (e) { } m.close(); } }, 'Nicht mehr fragen'),
+    h('button', { class: 'btn', onclick: () => m.close() }, 'Später'),
+    h('button', { class: 'btn pri', onclick: async () => { try { await pkRegister(); try { localStorage.setItem(k, 'yes'); } catch (e) { } m.close(); toast(pkLabel() + ' aktiv ✓'); } catch (e) { toast(pkErr(e)); } } }, 'Aktivieren')]);
 }
 
 function loginView(msg) {
-  const email = h('input', { type: 'email', autocomplete: 'username', required: true, placeholder: 'name@mail.de' });
+  const email = h('input', { type: 'email', autocomplete: 'username webauthn', required: true, placeholder: 'name@mail.de' });
   const pw = h('input', { type: 'password', autocomplete: 'current-password', required: true, placeholder: '••••••••' });
   const tok = h('input', { type: 'password', autocomplete: 'off', placeholder: 'ghp_… / github_pat_…' });
-  const tokFld = h('label', { class: 'fld' }, h('span', 'GitHub-Token (nur beim ersten Mal auf diesem Gerät)'), tok,
-    h('div', { class: 'note' }, 'Der Token bleibt verschlüsselt (AES-GCM) nur in diesem Browser. ', h('a', { href: 'https://github.com/settings/tokens/new?scopes=repo&description=UB-Admin', target: '_blank', rel: 'noopener' }, 'Token erstellen →'), ' (Scope „repo“)'));
+  const tokFld = h('label', { class: 'fld', style: 'display:none' }, h('span', 'GitHub-Token (nur ein einziges Mal)'), tok,
+    h('div', { class: 'note' }, 'Wandert verschlüsselt auf deinen Server – danach brauchst du ihn auf keinem Gerät mehr. ', h('a', { href: 'https://github.com/settings/tokens/new?scopes=repo&description=UB-Admin', target: '_blank', rel: 'noopener' }, 'Token erstellen →'), ' (Scope „repo“)'));
   const err = h('div', { class: 'err' }, msg || '');
   const btn = h('button', { class: 'btn pri', type: 'submit', style: 'width:100%' }, 'Einloggen');
-  const sync = () => { let has = false; try { has = !!localStorage.getItem(vkey(email.value.trim().toLowerCase())); } catch (e) { } tokFld.style.display = has ? 'none' : ''; };
-  email.addEventListener('input', sync); sync();
+  const fid = h('button', { class: 'btn', type: 'button', style: 'width:100%;margin-top:10px', hidden: !pkOk(), async onclick() {
+    fid.disabled = true; err.textContent = '';
+    try { await pkLogin(); route(); } catch (e) { err.textContent = pkErr(e); fid.disabled = false; }
+  } }, 'Mit ' + pkLabel() + ' anmelden');
+  post(LOGIN, { a: 'status' }).then(j => { if (!j.setup) { let v = false; try { v = Object.keys(localStorage).some(k => k.startsWith('ubadm.vault.')); } catch (e) { } if (!v) tokFld.style.display = ''; fid.hidden = true; } }).catch(() => { });
   const f = h('form', {
     class: 'card', async onsubmit(e) {
       e.preventDefault(); btn.disabled = true; err.textContent = '';
-      try { await login(email.value.trim().toLowerCase(), pw.value, tok.value.trim()); pw.value = tok.value = ''; route(); }
-      catch (x) { fails++; await sleep(700 + fails * 500); err.textContent = x.message; btn.disabled = false; }
+      try { await login(email.value.trim().toLowerCase(), pw.value, tok.value.trim()); pw.value = tok.value = ''; await route(); offerFaceId(); }
+      catch (x) { if (x.code === 'needtoken') { tokFld.style.display = ''; tok.focus(); } else { fails++; await sleep(500 + fails * 400); } err.textContent = x.message; btn.disabled = false; }
     }
   },
     h('a', { class: 'brand', href: '/' }, h('img', { src: '/a/ub-small.png', alt: 'UNIQUEBABY' }), h('b', 'admin')),
-    h('label', { class: 'fld' }, h('span', 'E-Mail'), email), h('label', { class: 'fld' }, h('span', 'Passwort'), pw), tokFld, err, btn);
+    h('label', { class: 'fld' }, h('span', 'E-Mail'), email), h('label', { class: 'fld' }, h('span', 'Passwort'), pw), tokFld, err, btn, fid);
   return h('div', { class: 'login' }, f, themeBtn('icon', 'btn'));
+}
+
+/* Einstellungen: Konto, Face ID, Geräte, GitHub */
+async function accountCards(g2) {
+  let me; try { me = await apiCall('me'); } catch (e) { return; }
+  const when = d => d ? new Date(typeof d === 'number' ? d * 1000 : d).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–';
+  const plat = await pkPlatform();
+  const pks = h('ul', { class: 'mini' }, (me.passkeys || []).length ? me.passkeys.map(p => h('li', {}, h('span', {}, h('b', p.name), h('small', { style: 'display:block;color:var(--mu)' }, 'eingerichtet ' + when(p.created) + (p.used ? ' · zuletzt ' + when(p.used) : ''))),
+    h('button', { class: 'btn sm bad', onclick: async () => { if (!confirm('Passkey „' + p.name + '“ entfernen?')) return; try { await apiCall('pk_delete', { id: p.id }); toast('Entfernt'); route(); } catch (e) { toast(e.message); } } }, 'Entfernen'))) : h('li', { class: 'sub' }, 'Noch kein Passkey eingerichtet.'));
+  const addPk = h('button', { class: 'btn pri sm', hidden: !pkOk(), async onclick() { addPk.disabled = true; try { await pkRegister(); toast(pkLabel() + ' aktiv ✓'); route(); } catch (e) { toast(pkErr(e)); addPk.disabled = false; } } }, (plat ? pkLabel() : 'Passkey') + ' auf diesem Gerät einrichten');
+  const sess = h('ul', { class: 'mini' }, (me.sessions || []).map(x => h('li', {}, h('span', {}, h('b', x.dev || 'Gerät'), x.current ? h('span', { class: 'chip ok', style: 'margin-left:8px' }, h('i'), 'dieses Gerät') : null, h('small', { style: 'display:block;color:var(--mu)' }, 'per ' + (x.how || '–') + ' · aktiv ' + when(x.last))),
+    x.current ? null : h('button', { class: 'btn sm', onclick: async () => { try { await apiCall('sess_end', { id: x.id }); toast('Abgemeldet'); route(); } catch (e) { toast(e.message); } } }, 'Abmelden'))));
+  const card = h('div', { class: 'card span2' }, h('h2', 'Konto & Anmeldung'),
+    h('p', { class: 'sub' }, 'Angemeldet als ', h('b', me.user.name || me.user.email), ' (', me.user.email, ' · ', ROLES[me.user.role] || me.user.role, '). Kein GitHub-Token mehr auf deinen Geräten – der liegt verschlüsselt auf deinem Server.'),
+    h('h3', { style: 'margin:16px 0 6px' }, 'Face ID / Passkeys'), pks, h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:10px' }, addPk, h('button', { class: 'btn sm', onclick: () => pwModal() }, 'Passwort ändern')),
+    h('h3', { style: 'margin:18px 0 6px' }, 'Angemeldete Geräte'), sess,
+    h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn sm bad', onclick: async () => { if (!confirm('Auf allen anderen Geräten abmelden?')) return; try { const r = await apiCall('logout_all'); toast(r.n + ' Gerät(e) abgemeldet'); route(); } catch (e) { toast(e.message); } } }, 'Überall sonst abmelden')));
+  const cards = [card];
+  if (me.user.role === 'admin') {
+    const t = h('input', { type: 'password', autocomplete: 'off', placeholder: 'neuer Token (ghp_… / github_pat_…)' });
+    cards.push(h('div', { class: 'card' }, h('h2', 'GitHub-Verbindung'), me.gh ? h('div', { class: 'note', style: 'margin:10px 0' }, '✓ Token liegt verschlüsselt auf dem Server. Releases, Smart-Links und Backups laufen darüber.') : h('div', { class: 'note warn', style: 'margin:10px 0' }, 'Kein Token auf dem Server – Releases & Backups gehen gerade nicht.'),
+      h('label', { class: 'fld' }, h('span', 'Token ersetzen (nur wenn er abläuft)'), t),
+      h('button', { class: 'btn sm', onclick: async () => { try { await apiCall('gh_token_set', { token: t.value.trim() }); t.value = ''; toast('Token gespeichert ✓'); route(); } catch (e) { toast(e.message); } } }, 'Speichern')));
+  }
+  g2.prepend(...cards);
 }
 
 /* ================= Shell + Router ================= */
 function shell(active, ...content) { return D.layout(active, ...content); }
 const app = $('#app');
 function mount(el) { app.replaceChildren(el); scrollTo(0, 0); const sp = document.getElementById('splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 700); } }
-const D = makeDash({ h, S, toast, modal, copy, ago, mount, can, route: () => route(), logout: m => logout(m), pwModal: () => pwModal(), backupPut: (path, text) => S.gh.putText(DATA, path, text, 'Backup ' + path) });
+const D = makeDash({ h, S, toast, modal, copy, ago, mount, can, accountCards, route: () => route(), logout: m => logout(m), pwModal: () => pwModal(), backupPut: (path, text) => S.gh.putText(DATA, path, text, 'Backup ' + path) });
 async function route() {
   if (!S.user) return;
   D.clearTimers();
@@ -107,6 +179,7 @@ async function route() {
 addEventListener('hashchange', route);
 async function boot(msg) {
   if (!S.icons) { [S.icons, S.tpl] = await Promise.all([fetch('/platforms.json').then(r => r.json()), fetch('/templates.json').then(r => r.json())]); }
+  if (!S.user && !msg && await resume()) return route();
   if (!S.user) mount(loginView(msg)); else route();
 }
 
@@ -374,31 +447,29 @@ async function rebuildAll() {
   P.end();
 }
 
-/* ================= Benutzer ================= */
+/* ================= Benutzer (Konten auf dem Server) ================= */
 async function usersView() {
   mount(shell('u', h('div', { class: 'card' }, 'Lade …')));
-  const data = await S.gh.json(DATA, 'users.json'); const save = async (msg) => { await S.gh.commit(DATA, [{ path: 'users.json', text: JSON.stringify(data, null, 2) + '\n' }], msg); };
-  const tbody = h('tbody'); const draw = () => tbody.replaceChildren(...data.users.map(u => { const me = u.email === S.user.email;
-    const sel = h('select', { disabled: me }, Object.entries(ROLES).map(([k, v]) => h('option', { value: k, selected: u.role === k }, v))); sel.onchange = async () => { u.role = sel.value; await save('Rolle ' + u.email); toast('Rolle geändert'); };
-    return h('tr', {}, h('td', {}, h('b', u.name), me ? h('span', { class: 'chip', style: 'margin-left:8px' }, 'du') : null), h('td', u.email), h('td', sel), h('td', {}, h('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, h('button', { class: 'btn sm', onclick: () => setPw(u) }, 'Passwort setzen'), me ? null : h('button', { class: 'btn sm bad', onclick: async () => { if (!confirm(u.email + ' löschen?')) return; data.users = data.users.filter(x => x !== u); await save('Benutzer entfernt'); draw(); } }, 'Löschen')))); }));
-  draw();
-  const setPw = u => { const p = h('input', { type: 'text', value: L.genPw() }); modal('Passwort für ' + u.name, h('div', { class: 'fld', style: 'margin-top:14px' }, h('span', 'Neues Passwort (mind. 10 Zeichen)'), p), [h('button', { class: 'btn', onclick: e => e.target.closest('.modal').remove() }, 'Abbrechen'), h('button', { class: 'btn pri', onclick: async e => { if (p.value.length < 10) return toast('Zu kurz'); u.hash = await L.hashPw(p.value); await save('Passwort ' + u.email); e.target.closest('.modal').remove(); toast('Gespeichert – sicher weitergeben'); } }, 'Speichern')]); };
-  const n = h('input', { type: 'text', placeholder: 'Name' }), em = h('input', { type: 'email', placeholder: 'E-Mail' }), rs = h('select', {}, Object.entries(ROLES).filter(([k]) => k !== 'admin' || true).map(([k, v]) => h('option', { value: k, selected: k === 'editor' }, v))), pw = h('input', { type: 'text', value: L.genPw() });
-  const add = h('form', { class: 'card', onsubmit: async e => { e.preventDefault(); const mail = em.value.trim().toLowerCase(); if (!n.value.trim() || !mail) return; if (data.users.find(u => u.email === mail)) return toast('E-Mail gibt es schon'); if (pw.value.length < 10) return toast('Passwort zu kurz'); data.users.push({ email: mail, name: n.value.trim(), role: rs.value, hash: await L.hashPw(pw.value), created: new Date().toISOString().slice(0, 10) }); await save('Benutzer ' + mail); toast('Benutzer angelegt'); n.value = em.value = ''; pw.value = L.genPw(); draw(); } },
+  const { users } = await apiCall('users_list');
+  const setPw = u => { const p = h('input', { type: 'text', value: L.genPw() }); const m = modal('Neues Passwort für ' + u.name, h('div', { class: 'fld', style: 'margin-top:14px' }, h('span', 'Neues Passwort (mind. 10 Zeichen) – meldet die Person überall ab'), p), [h('button', { class: 'btn', onclick: () => m.close() }, 'Abbrechen'), h('button', { class: 'btn pri', onclick: async () => { try { await apiCall('user_save', { email: u.email, role: u.role, password: p.value }); m.close(); copy(p.value); toast('Gesetzt & kopiert'); } catch (e) { toast(e.message); } } }, 'Setzen')]); };
+  const rows = users.map(u => { const me = u.email === S.user.email;
+    const sel = h('select', { disabled: me }, Object.entries(ROLES).map(([k, v]) => h('option', { value: k, selected: u.role === k }, v))); sel.onchange = async () => { try { await apiCall('user_save', { email: u.email, role: sel.value }); toast('Rolle geändert'); } catch (e) { toast(e.message); } };
+    return h('tr', {}, h('td', {}, h('b', u.name), me ? h('span', { class: 'chip', style: 'margin-left:8px' }, 'du') : null), h('td', u.email), h('td', sel), h('td', String(u.passkeys || 0)), h('td', {}, h('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, me ? null : h('button', { class: 'btn sm', onclick: () => setPw(u) }, 'Passwort setzen'), me ? null : h('button', { class: 'btn sm bad', onclick: async () => { if (!confirm(u.email + ' löschen?')) return; try { await apiCall('user_delete', { email: u.email }); toast('Gelöscht'); usersView(); } catch (e) { toast(e.message); } } }, 'Löschen')))); });
+  const n = h('input', { type: 'text', placeholder: 'Name' }), em = h('input', { type: 'email', placeholder: 'E-Mail' }), rs = h('select', {}, Object.entries(ROLES).map(([k, v]) => h('option', { value: k, selected: k === 'editor' }, v))), pw = h('input', { type: 'text', value: L.genPw() });
+  const add = h('form', { class: 'card', onsubmit: async e => { e.preventDefault(); try { await apiCall('user_save', { email: em.value.trim().toLowerCase(), name: n.value.trim(), role: rs.value, password: pw.value }); copy(pw.value); toast('Angelegt – Passwort kopiert'); usersView(); } catch (x) { toast(x.message); } } },
     h('h2', { style: 'margin-bottom:14px' }, 'Benutzer hinzufügen'), h('div', { class: 'two' }, h('label', { class: 'fld' }, h('span', 'Name'), n), h('label', { class: 'fld' }, h('span', 'E-Mail'), em)), h('div', { class: 'two' }, h('label', { class: 'fld' }, h('span', 'Rolle'), rs), h('label', { class: 'fld' }, h('span', 'Start-Passwort'), pw)), h('button', { class: 'btn pri', type: 'submit' }, 'Anlegen'));
-  const y = h('span', { class: 'y' }, '✓'), no = h('span', { class: 'n' }, '–');
   const row = (t, a, e, v) => [h('span', t), h('span', { class: a ? 'y' : 'n' }, a ? '✓' : '–'), h('span', { class: e ? 'y' : 'n' }, e ? '✓' : '–'), h('span', { class: v ? 'y' : 'n' }, v ? '✓' : '–')];
-  mount(shell('u', h('div', { class: 'head' }, h('div', {}, h1('Benutzer & Rechte'), h('p', { class: 'sub' }, 'Wer darf was im Panel.'))),
-    h('div', { class: 'card', style: 'margin-bottom:16px;overflow:auto' }, h('table', { class: 'tbl' }, h('thead', h('tr', {}, ['Name', 'E-Mail', 'Rolle', ''].map(x => h('th', x)))), tbody)), add,
+  mount(shell('u', h('div', { class: 'head' }, h('div', {}, h1('Benutzer & Rechte'), h('p', { class: 'sub' }, 'Eigene Konten auf deinem Server – niemand braucht einen GitHub-Token.'))),
+    h('div', { class: 'card', style: 'margin-bottom:16px;overflow:auto' }, h('table', { class: 'tbl' }, h('thead', h('tr', {}, ['Name', 'E-Mail', 'Rolle', 'Passkeys', ''].map(x => h('th', x)))), h('tbody', rows))), add,
     h('div', { class: 'card', style: 'margin-top:16px' }, h('h2', { style: 'margin-bottom:14px' }, 'Rechte-Matrix'), h('div', { class: 'perm' }, h('span', ''), h('span', 'Admin'), h('span', 'Editor'), h('span', 'Viewer'),
       ...row('Releases ansehen & Vorschau', 1, 1, 1), ...row('Inhalte, Links, Status, Medien ändern', 1, 1, 0), ...row('Veröffentlichen', 1, 1, 0), ...row('Song-Section (Stage-Code) bearbeiten', 1, 0, 0), ...row('Neue Releases, Domains, Alias, HTTPS', 1, 0, 0), ...row('Benutzer verwalten, Rahmen ausrollen', 1, 0, 0))),
-    h('div', { class: 'note', style: 'margin-top:16px' }, h('b', 'Ehrlich zur Sicherheit: '), 'Das Panel ist eine statische Seite ohne eigenen Server. Die Rollen steuern, was das Panel anzeigt – ', h('b', 'durchgesetzt'), ' werden Schreibrechte aber von GitHub: Wer veröffentlichen soll, braucht ein eigenes GitHub-Konto (als Collaborator mit Schreibrecht bei den Release-Repos und ', h('code', DATA), ') und trägt seinen eigenen Token ein. Ohne passenden Token kann niemand etwas ändern, egal welche Rolle im Panel steht. Passwörter liegen nur als PBKDF2-Hash im privaten Daten-Repo.')));
+    h('div', { class: 'note', style: 'margin-top:16px' }, h('b', 'Sicherheit: '), 'Passwörter liegen nur als Hash auf dem Server, Face ID über Passkeys (WebAuthn). GitHub-Aktionen laufen über den Server – Viewer dürfen dort nur lesen.')));
+  tableLabels();
 }
 function pwModal() {
   const o = h('input', { type: 'password', autocomplete: 'current-password' }), n = h('input', { type: 'password', autocomplete: 'new-password' }), er = h('div', { class: 'err' });
-  const m = modal('Passwort ändern', h('div', { style: 'margin-top:14px' }, h('label', { class: 'fld' }, h('span', 'Aktuelles Passwort'), o), h('label', { class: 'fld' }, h('span', 'Neues Passwort (mind. 10 Zeichen)'), n), er), [h('button', { class: 'btn', onclick: () => m.remove() }, 'Abbrechen'), h('button', { class: 'btn pri', onclick: async () => {
-    try { if (n.value.length < 10) throw new Error('Neues Passwort zu kurz.'); const data = await S.gh.json(DATA, 'users.json'); const u = data.users.find(x => x.email === S.user.email); if (!u || !(await L.verifyPw(o.value, u.hash))) throw new Error('Aktuelles Passwort stimmt nicht.');
-      u.hash = await L.hashPw(n.value); await S.gh.commit(DATA, [{ path: 'users.json', text: JSON.stringify(data, null, 2) + '\n' }], 'Passwort geändert'); localStorage.setItem(vkey(S.user.email), JSON.stringify(await L.seal(n.value, S.gh.t))); m.remove(); toast('Passwort geändert'); } catch (e) { er.textContent = e.message; }
+  const m = modal('Passwort ändern', h('div', { style: 'margin-top:14px' }, h('label', { class: 'fld' }, h('span', 'Aktuelles Passwort'), o), h('label', { class: 'fld' }, h('span', 'Neues Passwort (mind. 10 Zeichen)'), n), h('p', { class: 'sub' }, 'Andere Geräte werden danach abgemeldet. Face ID bleibt aktiv.'), er), [h('button', { class: 'btn', onclick: () => m.close() }, 'Abbrechen'), h('button', { class: 'btn pri', onclick: async () => {
+    try { const r = await apiCall('pw_change', { old: o.value, new: n.value }); m.close(); toast('Passwort geändert' + (r.ended ? ' · ' + r.ended + ' Gerät(e) abgemeldet' : '')); } catch (e) { er.textContent = e.message; }
   } }, 'Speichern')]);
 }
 

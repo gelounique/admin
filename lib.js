@@ -59,6 +59,21 @@ export class GH {
   commits(repo, n = 6) { return this.req('GET', `/repos/${OWNER}/${repo}/commits?per_page=${n}`); }
 }
 
+/* GitHub über den eigenen Server: der Token liegt nur noch dort, das Gerät kennt nur seine Sitzung */
+export class ProxyGH extends GH {
+  constructor(sess, call) { super(sess); this.call = call; }
+  async req(method, path, body, raw) {
+    const j = await this.call('gh', { m: method, p: path, b: body == null ? null : body, raw: !!raw });
+    if (j.s === 204) return null;
+    const txt = j.b != null ? j.b : (j.b64 != null ? dec.decode(unb64(j.b64)) : '');
+    let o = txt; if (!raw || j.s >= 300) { try { o = txt ? JSON.parse(txt) : null; } catch (e) { o = txt; } }
+    if (j.s < 200 || j.s >= 300) { const e = new Error((o && o.message) || ('GitHub ' + j.s)); e.status = j.s; e.data = o; throw e; }
+    return o;
+  }
+}
+export const b64u = buf => b64(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export const unb64u = s => unb64(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+
 /* ---------- DNS-Check über DNS-over-HTTPS ---------- */
 export async function dnsA(name) { try { const r = await fetch(`https://dns.google/resolve?name=${encodeURIComponent(name)}&type=A`, { cache: 'no-store' }); const j = await r.json(); return (j.Answer || []).filter(a => a.type === 1).map(a => a.data); } catch (e) { return null; } }
 
