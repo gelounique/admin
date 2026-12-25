@@ -1,7 +1,7 @@
 /* UB Admin – Dashboard-Module: Layout, Übersicht, Inbox, Social, Mail, Einstellungen */
 const API = 'https://uniquebaby.de/api/admin.php';
 export const SITE_LABELS = {
-  all: 'Alle Seiten', 'uniquebaby.de': 'Hauptseite', 'ubgrade.uniquebaby.de': 'UBGrade', 'flow.uniquebaby.de': 'flow', 'ubvfx.uniquebaby.de': 'UBvfx', 'ubdrip.uniquebaby.de': 'UBDrip', 'ubtune.uniquebaby.de': 'UBTune',
+  all: 'Alle Seiten', 'uniquebaby.de': 'Hauptseite', 'ubgrade.uniquebaby.de': 'UBGrade', 'flow.uniquebaby.de': 'flow', 'ubvfx.uniquebaby.de': 'UBVFX', 'ubdrip.uniquebaby.de': 'UBDrip', 'ubtune.uniquebaby.de': 'UBTune',
   'ubmaster.uniquebaby.de': 'UBMaster', 'ubopen.uniquebaby.de': 'UBOpen & Convert', 'gelo.uniquebaby.de': 'Portfolio', 'kic.uniquebaby.de': "KEEPITCOMIN'",
   'omahlay.uniquebaby.de': 'OMAH LAY', 'admin.uniquebaby.de': 'Admin'
 };

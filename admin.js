@@ -474,7 +474,7 @@ function pwModal() {
 }
 
 /* ================= Seiten (Monitor) ================= */
-const SITES = [['uniquebaby.de', 'Hauptseite – WordPress-Hosting bei united-domains (Änderungen macht Claude per Upload)'], ['gelo.uniquebaby.de', 'Portfolio (GitHub Pages)'], ['ubgrade.uniquebaby.de', 'UBGrade'], ['ubtune.uniquebaby.de', 'UBTune'], ['ubopen.uniquebaby.de', 'UBOpen & Convert'], ['ubmaster.uniquebaby.de', 'UBMaster'], ['flow.uniquebaby.de', 'UBFlow'], ['ubvfx.uniquebaby.de', 'UBvfx'], ['ubdrip.uniquebaby.de', 'UBDrip']];
+const SITES = [['uniquebaby.de', 'Hauptseite – WordPress-Hosting bei united-domains (Änderungen macht Claude per Upload)'], ['gelo.uniquebaby.de', 'Portfolio (GitHub Pages)'], ['ubgrade.uniquebaby.de', 'UBGrade'], ['ubtune.uniquebaby.de', 'UBTune'], ['ubopen.uniquebaby.de', 'UBOpen & Convert'], ['ubmaster.uniquebaby.de', 'UBMaster'], ['flow.uniquebaby.de', 'UBFlow'], ['ubvfx.uniquebaby.de', 'UBVFX'], ['ubdrip.uniquebaby.de', 'UBDrip']];
 async function sitesView() {
   mount(shell('s', h('div', { class: 'card' }, 'Prüfe Seiten …'))); const reg = await loadReg();
   const all = [...SITES, ...reg.releases.flatMap(e => { const r = S.rels[e.slug]; return [[r ? r.domain : e.slug, 'Smart-Link: ' + (r ? r.title : e.slug)], ...(e.aliases || []).map(a => [a.domain, 'Alias → ' + (r ? r.domain : '')])]; })];
