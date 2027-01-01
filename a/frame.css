@@ -58,9 +58,10 @@ h1,h2,p{margin:0}
 .sl-stage{position:relative;isolation:isolate;overflow:hidden;min-height:100svh;display:grid;place-items:center;padding:calc(104px + env(safe-area-inset-top)) 18px 72px;background:var(--ink)}
 .sl-bg{position:absolute;inset:0;z-index:-3;cursor:pointer}
 .sl-yt-poster{position:absolute;inset:-2%;background:var(--poster) center/cover no-repeat}
-.sl-yt{position:absolute;top:50%;left:50%;width:max(100vw,177.78vh);height:max(100vh,56.25vw);border:0;pointer-events:none;opacity:0;transform:translate(-50%,-50%) scale(1.16);transition:opacity 1.6s ease}
+.sl-yt{position:absolute;z-index:4;top:50%;left:50%;width:max(100vw,177.78vh);height:max(100vh,56.25vw);border:0;pointer-events:none;opacity:0;transform:translate(-50%,-50%) scale(1.16);transition:opacity 1.6s ease}
 .sl-yt.on{opacity:1}
 .sl-snd{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));z-index:30;display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 16px 0 13px;border:1px solid rgba(255,255,255,.16);border-radius:999px;background:rgba(15,15,18,.55);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#f4f4f6;font:600 13px/1 var(--f);letter-spacing:-.005em;cursor:pointer}
+.sl-snd[hidden]{display:none}
 .sl-snd svg{width:18px;height:18px}
 .sl-snd .on{display:none}.sl-snd.is-on .on{display:block}.sl-snd.is-on .off{display:none}
 .sl-bg video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.04)}
@@ -106,6 +107,8 @@ h1,h2,p{margin:0}
 a.sl-btn:hover{border-color:rgba(244,244,246,.35)}
 .sl-btn.is-lock{opacity:.62}
 
+.sl-by+.sl-links{margin-top:30px}
+
 /* ---------- Reveal ---------- */
 .sl-in>*{opacity:0;transform:translateY(16px);transition:opacity .8s var(--out),transform .9s var(--out)}
 .sl-stage.in .sl-in>*{opacity:1;transform:none}
@@ -121,8 +124,8 @@ a.sl-btn:hover{border-color:rgba(244,244,246,.35)}
 .sl-f-l{display:flex;align-items:center;gap:14px}
 .sl-f-l img{height:15px;width:auto;opacity:.9}
 .sl-f nav{display:flex;flex-wrap:wrap;gap:6px 22px}
-.sl-f nav a{background:linear-gradient(currentColor,currentColor) 0 100%/100% 1px no-repeat;padding-bottom:2px;transition:background-size .4s var(--out),color .3s}
-.sl-f nav a:hover{color:var(--fg);background-position:100% 100%;background-size:0 1px}
+.sl-f nav a{transition:color .3s,text-shadow .3s}
+.sl-f nav a:hover,.sl-f nav a:focus-visible{color:var(--fg);text-shadow:0 0 14px rgba(244,244,246,.42),0 0 3px rgba(244,244,246,.18)}
 
 @media (min-width:720px){
   .sl-stage{padding-bottom:96px}

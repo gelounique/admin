@@ -18,11 +18,11 @@ export function render(rel, { stageHtml = '', icons }) {
   const desc = rel.description || (soon ? `${rel.title} von ${by} – bald überall, wo es Musik gibt.` : `${rel.title} von ${by} – jetzt überall streamen.`);
   const live = rel.platforms.filter(p => p.url);
   const rows = rel.platforms.filter(p => soon || p.url).map(p => {
-    const name = PLATFORMS[p.id] || p.id, ic = icons[p.id];
+    const name = p.label || PLATFORMS[p.id] || p.id, ic = icons[p.id];
     if (!ic) throw new Error('Kein Icon für Plattform: ' + p.id);
     const svg = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ic}"/></svg>`;
     if (soon || !p.url) return `<li><span class="sl-btn is-lock" aria-disabled="true">${svg}<span class="n">${esc(name)}</span><span class="tag">Bald</span></span></li>`;
-    return `<li><a class="sl-btn" href="${esc(p.url)}" target="_blank" rel="noopener" data-p="${esc(p.id)}">${svg}<span class="n">${esc(name)}</span>${ARROW}</a></li>`;
+    return `<li><a class="sl-btn" href="${esc(p.url)}" target="_blank" rel="noopener" data-p="${esc(p.id)}"${p.note && p.noteUntil ? ` data-note="${esc(p.note)}" data-note-until="${esc(p.noteUntil)}"` : ''}>${svg}<span class="n">${esc(name)}</span>${ARROW}</a></li>`;
   });
   const visual = rel.cover
     ? `<div class="sl-art"><img src="/a/${esc(rel.cover)}" alt="Cover ${esc(rel.title)}" width="680" height="680"></div><h1 class="sl-title">${esc(rel.title)}</h1>`
@@ -30,8 +30,9 @@ export function render(rel, { stageHtml = '', icons }) {
     : `<h1 class="sl-title-img"><img src="/a/${esc(rel.titleImage)}" alt="${esc(rel.title)}" width="${(rel.titleSize||[2400,884])[0]}" height="${(rel.titleSize||[2400,884])[1]}" decoding="async"></h1>`;
   const date = soon ? `<p class="sl-date"><span class="l">Release</span><b>${fmtDate(rel.releaseDate)}</b></p><p class="sl-hint">Die Streaming-Links gehen mit dem Release live.</p>` : '';
   const jsonld = { '@context': 'https://schema.org', '@type': 'MusicRecording', name: rel.title, url, byArtist: rel.artists.map(n => ({ '@type': 'MusicGroup', name: n })), publisher: { '@type': 'Organization', name: 'UNIQUEBABY', url: 'https://uniquebaby.de/' } };
-  const sl = { status: rel.status, bg: { ...rel.background, images: (rel.background.images || []).map(f => '/a/' + f), sources: (rel.background.sources || []).map(s => ({ ...s, src: '/a/' + s.src })), poster: rel.background.poster ? '/a/' + rel.background.poster : undefined } };
-  const first = sl.bg.images?.[0] || (sl.bg.type === 'youtube' ? sl.bg.poster : undefined);
+  if (!soon) { jsonld.image = `${url}og.jpg`; if (live.length) jsonld.sameAs = live.map(p => p.url); if (rel.releaseDate) jsonld.datePublished = rel.releaseDate; if (rel.isrc) jsonld.isrcCode = rel.isrc; if (rel.duration) jsonld.duration = rel.duration; }
+  const sl = { status: rel.status, bg: { ...rel.background, images: (rel.background.images || []).map(f => '/a/' + f), fallback: rel.background.fallback?.length ? rel.background.fallback.map(f => '/a/' + f) : undefined, sources: (rel.background.sources || []).map(s => ({ ...s, src: '/a/' + s.src })), poster: rel.background.poster ? '/a/' + rel.background.poster : undefined } };
+  const first = sl.bg.images?.[0] || sl.bg.fallback?.[0] || (sl.bg.type === 'youtube' ? sl.bg.poster : undefined);
   const stylesheet = (href) => `<link rel="stylesheet" href="${href}">`;
   return `<!doctype html>
 <html lang="de">
@@ -82,7 +83,7 @@ ${date}
 <ul class="sl-links">${rows.join('')}</ul>
 </section>
 </main>
-<footer class="sl-f"><div class="sl-f-in"><div class="sl-f-l"><img src="/a/uniquebaby.png" alt="UNIQUEBABY" width="124" height="15"><span>© UNIQUEBABY 2026</span></div><nav aria-label="Rechtliches"><a href="https://uniquebaby.de/">Startseite</a><a href="https://uniquebaby.de/kontakt">Kontakt</a><a href="https://uniquebaby.de/impressum">Impressum</a><a href="https://uniquebaby.de/datenschutz">Datenschutz</a></nav></div></footer>
+<footer class="sl-f"><div class="sl-f-in"><div class="sl-f-l"><img src="/a/uniquebaby.png" alt="UNIQUEBABY" width="124" height="15"><span>© UNIQUEBABY ${new Date().getFullYear()}</span></div><nav aria-label="Rechtliches"><a href="https://uniquebaby.de/">Startseite</a><a href="https://uniquebaby.de/kontakt">Kontakt</a><a href="https://uniquebaby.de/impressum">Impressum</a><a href="https://uniquebaby.de/datenschutz">Datenschutz</a></nav></div></footer>
 <script>window.SL=${JSON.stringify(sl)};</script>
 <script src="/a/frame.js?v=${rel.v || 1}" defer></script>
 <script src="https://uniquebaby.de/api/t.js" defer></script>
