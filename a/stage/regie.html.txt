@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<base href="/testreact/">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stream – UB REACT</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#050506">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="r.css?v=6"><link rel="stylesheet" href="regie.css?v=6">
+<script src="ubmark.js?v=6" defer></script><script type="module" src="js/regie.js?v=6"></script>
+</head>
+<body>
+<main id="app"></main>
+</body>
+</html>

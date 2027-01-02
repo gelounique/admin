@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<base href="/testreact/">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>UB REACT – UNIQUEBABY</title>
+<meta name="description" content="Schick uns deinen Song oder Beat. Wir hören live rein.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#050506">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:title" content="UB REACT – Lass hören."><meta property="og:description" content="Schick uns deinen Song oder Beat. Wir hören live rein."><meta property="og:type" content="website">
+<link rel="preload" href="f/instrumentsans-latin-v.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="r.css?v=6"><link rel="stylesheet" href="app.css?v=6">
+<script src="ubmark.js?v=6" defer></script><script type="module" src="js/app.js?v=6"></script>
+</head>
+<body>
+<header class="top"><a class="mk" href="./" aria-label="UB REACT Startseite"><canvas data-ubmark="react" aria-hidden="true"></canvas></a><span class="num" id="tm"></span><div class="r"><span class="cnt" id="cnt" hidden></span><button class="lkb" type="button" id="lk" hidden></button></div></header>
+<main id="app"><section id="card"><div class="av" id="av" aria-hidden="true" hidden></div><div id="view"></div></section><section id="now" aria-label="Aktueller Song" hidden></section><section id="list" aria-label="Liste" hidden></section></main>
+<aside id="live" aria-label="Live-Bild" hidden></aside>
+<footer class="ft"><a href="/" data-en="Home">Startseite</a><a href="/impressum" data-en="Legal notice">Impressum</a><a href="/datenschutz" data-en="Privacy">Datenschutz</a><button type="button" id="lang">English</button></footer>
+<noscript><p style="padding:120px 24px">Für UB REACT brauchst du JavaScript.</p></noscript>
+</body>
+</html>

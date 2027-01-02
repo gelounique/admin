@@ -14,13 +14,13 @@ export function makeReact(C) {
     if (!getKey()) setKey((await raw({ a: 'login', panel: 1 }, { 'X-UB-Token': tok() })).key);
     try { return await go(key); } catch (e) { if (e.status !== 401) throw e; setKey((await raw({ a: 'login', panel: 1 }, { 'X-UB-Token': tok() })).key); return go(key); }
   }
-  /* Regie öffnen: Das neue Fenster meldet sich, nur dieses Fenster bekommt die Anmeldung */
+  /* Stream öffnen: Das neue Fenster meldet sich, nur dieses Fenster bekommt die Anmeldung */
   const wins = new Set();
   addEventListener('message', e => { if (e.origin === ORIGIN && e.data && e.data.ubr === 'ready' && S.user && wins.has(e.source)) e.source.postMessage({ ubs: tok() }, ORIGIN); });
   const regie = id => { const w = window.open(BASE + 'regie' + (id ? '?show=' + id : ''), 'ubregie'); if (w) wins.add(w); else toast('Dein Browser hat das Fenster blockiert.'); };
   function handover() {
     const o = window.opener, ok = o && !o.closed; if (ok) o.postMessage({ ubs: tok() }, ORIGIN);
-    mount(h('div', { class: 'login' }, h('div', { class: 'card' }, h('h2', ok ? 'Du bist drin.' : 'Fast da.'), h('p', { class: 'sub', style: 'margin:8px 0 18px' }, ok ? 'Die Regie ist offen, dieses Fenster geht gleich zu.' : 'Öffne die Regie von hier aus, dann bist du direkt angemeldet.'), h('button', { class: 'btn pri', style: 'width:100%', onclick: () => ok ? window.close() : regie() }, ok ? 'Schließen' : 'Regie öffnen'))));
+    mount(h('div', { class: 'login' }, h('div', { class: 'card' }, h('h2', ok ? 'Du bist drin.' : 'Fast da.'), h('p', { class: 'sub', style: 'margin:8px 0 18px' }, ok ? 'Dieses Fenster geht gleich zu.' : 'Öffne deinen Stream von hier aus, dann bist du direkt angemeldet.'), h('button', { class: 'btn pri', style: 'width:100%', onclick: () => ok ? window.close() : regie() }, ok ? 'Schließen' : 'Stream öffnen'))));
     if (ok) setTimeout(() => window.close(), 900);
   }
 
@@ -33,9 +33,9 @@ export function makeReact(C) {
     mount(shell('x', h('div', { class: 'card' }, 'Lade …'))); let me;
     try { me = await api('me'); } catch (e) { return mount(shell('x', head('UB REACT', 'Song- und Beat-Reactions live auf TikTok.'), h('div', { class: 'card' }, h('h2', e.code === 'noaccess' ? 'Noch nicht freigeschaltet' : 'Das hat nicht geklappt'), h('p', { class: 'sub' }, e.message)))); }
     const A = can('users'), users = A ? (await apiCall('users_list')).users : [], name = m => (users.find(u => u.email === m) || {}).name || m;
-    mount(shell('x', head('UB REACT', A ? 'Wer streamt, wer darf und wie jede Show aussieht.' : 'Deine Show und deine Einstellungen.', h('button', { class: 'btn pri', onclick: () => regie() }, 'Regie öffnen')),
+    mount(shell('x', head('UB REACT', A ? 'Wer streamt, wer darf und wie jede Show aussieht.' : 'Deine Show und deine Einstellungen.', h('button', { class: 'btn pri', onclick: () => regie() }, 'Stream öffnen')),
       h('div', { class: 'grid ubr' }, me.shows.map(s => h('div', { class: 'card ubrShow' }, h('div', { class: 'ubrTop' }, pic(s, 56), h('div', {}, h('b', s.host), h('small', s.cfg.handle ? '@' + s.cfg.handle : 'TikTok fehlt noch'))), h('div', { class: 'chips' }, chip(s), A ? h('span', { class: 'chip' }, s.owner ? name(s.owner) : 'keinem zugeordnet') : null),
-        h('div', { class: 'row' }, h('a', { class: 'btn sm pri', href: '#/react/' + s.id }, 'Einstellungen'), s.cfg.off ? null : h('button', { class: 'btn sm', onclick: () => regie(s.id) }, 'Regie'), h('a', { class: 'btn sm', href: BASE + s.slug, target: '_blank', rel: 'noopener' }, 'Ansehen'))))),
+        h('div', { class: 'row' }, h('a', { class: 'btn sm pri', href: '#/react/' + s.id }, 'Einstellungen'), s.cfg.off ? null : h('button', { class: 'btn sm', onclick: () => regie(s.id) }, 'Stream öffnen'), h('a', { class: 'btn sm', href: BASE + s.slug, target: '_blank', rel: 'noopener' }, 'Ansehen'))))),
       A ? h('div', { class: 'card ubr', style: 'margin-top:16px' }, h('h2', 'Wer darf streamen?'), h('p', { class: 'sub', style: 'margin:-6px 0 10px' }, 'Schalter an: Die Person bekommt eine eigene Show mit eigener Liste. Neue Leute legst du unter ', h('a', { href: '#/users' }, 'Benutzer'), ' an.'), h('ul', { class: 'ubrUsers' }, users.map(u => userRow(u, me.shows)))) : null));
   }
   function userRow(u, shows) {
@@ -61,7 +61,7 @@ export function makeReact(C) {
         h('div', { class: 'card' }, h('h2', 'Bewertung'), cats('song', 'Für Songs'), cats('beat', 'Für Beats')),
         h('div', { class: 'card' }, A ? [h('h2', 'Zuordnung'), h('label', { class: 'fld' }, h('span', 'Wem gehört die Show?'), own)] : null, h('h2', { style: A ? 'margin-top:22px' : '' }, 'Letzte Streams'), st.live ? h('p', { class: 'sub' }, 'Läuft gerade. Danach steht der Stream hier.') : past.length ? h('ul', { class: 'ubrPast' }, past.slice(0, 6).map(p => h('li', {}, h('span', {}, h('b', new Date(p.started * 1000).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })), h('small', p.n + ' eingereicht, ' + p.played + ' gehört')), h('b', p.best == null ? '–' : p.best.toLocaleString('de-DE'))))) : h('p', { class: 'sub' }, 'Noch keiner.'))),
       h('div', { class: 'ubrSave' }, h('a', { class: 'btn', href: '#/react' }, 'Zurück'), save));
-    mount(shell('x', head(c.host, BASE.replace('https://', '') + st.show.slug, chip(sh), h('button', { class: 'btn', onclick: () => regie(id) }, 'Regie öffnen')), form));
+    mount(shell('x', head(c.host, BASE.replace('https://', '') + st.show.slug, chip(sh), h('button', { class: 'btn', onclick: () => regie(id) }, 'Stream öffnen')), form));
   }
   const view = (id) => id === 'login' ? handover() : id && /^\d+$/.test(id) ? edit(id) : list();
   return { view, api, sw, reset: () => setKey(null) };

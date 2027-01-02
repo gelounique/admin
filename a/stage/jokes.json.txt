@@ -1,0 +1,12 @@
+{
+ "de": {
+  "song": ["Ist nur ne Demo.", "Mix ist noch nicht final.", "Mein Engineer war im Urlaub.", "War um 4 Uhr morgens.", "Hab ich in 10 Minuten gemacht.", "Klingt im Auto besser.", "Das ist Absicht, dass das so klingt.", "Der zweite Part kommt noch.", "Meine Mutter findet ihn gut.", "Autotune war nur ganz leicht. Ehrlich.", "Lag am Mikro.", "Ist eigentlich gar nicht mein Genre.", "Mein Cousin hat gemischt.", "Ist schon drei Jahre alt.", "Wartet auf die Hook.", "Im Kleiderschrank aufgenommen.", "Bitte nicht auf Laptop-Boxen hören.", "War eigentlich nur ein Freestyle.", "Die Nachbarn haben geklopft, hört man kurz.", "Der Text ist über niemand Bestimmten."],
+  "beat": ["Die 808 soll so laut sein.", "Kick und 808 hatten Streit.", "Der Loop ist Kunst.", "Der Drop kommt gleich. Versprochen.", "Heißt final_final_7.", "Hat sich noch kein Rapper gemeldet.", "Nur Stock-Plugins. Respekt bitte.", "Die Hi-Hats sind von Hand geklickt.", "Ist eigentlich ein Type Beat.", "Mein Limiter macht Überstunden.", "Mix ist noch nicht final.", "War um 4 Uhr morgens.", "Auf Kopfhörern für 12 Euro gemischt.", "Snare hab ich zwei Stunden gesucht.", "Klingt im Auto besser.", "Das Sample hab ich rückwärts gefunden."],
+  "ego": ["Tut mir jetzt schon leid", "Nur Mama mag ihn", "Ist halt ne Demo", "Geht im Auto", "Kann man machen", "Solide", "Kopf nickt", "Nachbarn klingeln", "Ex schreibt wieder", "Label ruft an", "Grammy, sofort"]
+ },
+ "en": {
+  "song": ["It's just a demo.", "The mix isn't final yet.", "My engineer was on vacation.", "It was 4 a.m.", "Made it in 10 minutes.", "Sounds better in the car.", "It's supposed to sound like that.", "Second verse is coming.", "My mom likes it.", "Only a little autotune. Honest.", "Blame the mic.", "Not really my genre.", "My cousin mixed it.", "It's three years old.", "Wait for the hook.", "Recorded in a closet."],
+  "beat": ["The 808 is meant to be that loud.", "Kick and 808 had a fight.", "The loop is art.", "The drop is coming. Promise.", "It's called final_final_7.", "No rapper has replied yet.", "Stock plugins only. Respect, please.", "My limiter is working overtime.", "Mixed on 12 dollar headphones.", "Sounds better in the car."],
+  "ego": ["Sorry in advance", "Only mom likes it", "It's a demo, okay", "Works in the car", "It's fine", "Solid", "Heads nod", "Neighbors knock", "Ex is texting", "Label is calling", "Grammy, now"]
+ }
+}
