@@ -3,6 +3,7 @@ import * as L from './lib.js';
 import { makeDash } from './dash.js';
 import { themeBtn, pullToRefresh } from './theme.js';
 import { initFx, tableLabels } from './fx.js';
+import { makeReact } from './react.js';
 const { GH, OWNER, DATA, ROOT_DOMAIN, PAGES_IPS } = L;
 
 /* ================= Helfer ================= */
@@ -58,7 +59,7 @@ async function resume() {
 function logout(msg, server = true) {
   const t = sessGet(); if (server && t) post(API, { a: 'logout' }, t).catch(() => { });
   try { localStorage.removeItem(SK); } catch (e) { }
-  S.gh = null; S.user = null; S.reg = null; S.rels = {}; location.hash = ''; boot(msg);
+  RX.reset(); S.gh = null; S.user = null; S.reg = null; S.rels = {}; location.hash = ''; boot(msg);
 }
 async function login(email, pw, tokIn, name) {
   try { setSession(await post(LOGIN, { a: 'login', email, password: pw })); }
@@ -153,12 +154,14 @@ function shell(active, ...content) { return D.layout(active, ...content); }
 const app = $('#app');
 function mount(el) { app.replaceChildren(el); scrollTo(0, 0); const sp = document.getElementById('splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 700); } }
 const D = makeDash({ h, S, toast, modal, copy, ago, mount, can, accountCards, route: () => route(), logout: m => logout(m), pwModal: () => pwModal(), backupPut: (path, text) => S.gh.putText(DATA, path, text, 'Backup ' + path) });
+const RX = makeReact({ h, S, toast, mount, shell, h1: t => h1(t), apiCall, can });
 async function route() {
   if (!S.user) return;
   D.clearTimers();
   const hs = location.hash.replace(/^#\/?/, '').split('/');
   try {
     if (hs[0] === 'edit' && hs[1]) return await editView(hs[1], false);
+    if (hs[0] === 'react') return await RX.view(hs[1]);
     if (hs[0] === 'new') return await editView(null, true);
     if (hs[0] === 'users' && can('users')) return await usersView();
     if (hs[0] === 'sites') return await sitesView();
@@ -452,15 +455,17 @@ async function usersView() {
   mount(shell('u', h('div', { class: 'card' }, 'Lade …')));
   const { users } = await apiCall('users_list');
   const setPw = u => { const p = h('input', { type: 'text', value: L.genPw() }); const m = modal('Neues Passwort für ' + u.name, h('div', { class: 'fld', style: 'margin-top:14px' }, h('span', 'Neues Passwort (mind. 10 Zeichen) – meldet die Person überall ab'), p), [h('button', { class: 'btn', onclick: () => m.close() }, 'Abbrechen'), h('button', { class: 'btn pri', onclick: async () => { try { await apiCall('user_save', { email: u.email, role: u.role, password: p.value }); m.close(); copy(p.value); toast('Gesetzt & kopiert'); } catch (e) { toast(e.message); } } }, 'Setzen')]); };
+  let shows = null; try { shows = (await RX.api('me')).shows; } catch (e) { }
+  const rx = u => { const s = shows && shows.find(x => x.owner === u.email); return h('td', {}, shows ? RX.sw(!!s && !s.cfg.off, u.name + ' darf mit UB REACT streamen', async v => { const free = shows.find(x => !x.owner && u.name.toLowerCase().includes(x.slug)); await RX.api('access', { email: u.email, name: u.name, on: v, show: free ? free.id : 0 }); toast(v ? u.name + ' darf jetzt streamen' : u.name + ' ist gesperrt'); }) : '–'); };
   const rows = users.map(u => { const me = u.email === S.user.email;
     const sel = h('select', { disabled: me }, Object.entries(ROLES).map(([k, v]) => h('option', { value: k, selected: u.role === k }, v))); sel.onchange = async () => { try { await apiCall('user_save', { email: u.email, role: sel.value }); toast('Rolle geändert'); } catch (e) { toast(e.message); } };
-    return h('tr', {}, h('td', {}, h('b', u.name), me ? h('span', { class: 'chip', style: 'margin-left:8px' }, 'du') : null), h('td', u.email), h('td', sel), h('td', String(u.passkeys || 0)), h('td', {}, h('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, me ? null : h('button', { class: 'btn sm', onclick: () => setPw(u) }, 'Passwort setzen'), me ? null : h('button', { class: 'btn sm bad', onclick: async () => { if (!confirm(u.email + ' löschen?')) return; try { await apiCall('user_delete', { email: u.email }); toast('Gelöscht'); usersView(); } catch (e) { toast(e.message); } } }, 'Löschen')))); });
-  const n = h('input', { type: 'text', placeholder: 'Name' }), em = h('input', { type: 'email', placeholder: 'E-Mail' }), rs = h('select', {}, Object.entries(ROLES).map(([k, v]) => h('option', { value: k, selected: k === 'editor' }, v))), pw = h('input', { type: 'text', value: L.genPw() });
-  const add = h('form', { class: 'card', onsubmit: async e => { e.preventDefault(); try { await apiCall('user_save', { email: em.value.trim().toLowerCase(), name: n.value.trim(), role: rs.value, password: pw.value }); copy(pw.value); toast('Angelegt – Passwort kopiert'); usersView(); } catch (x) { toast(x.message); } } },
-    h('h2', { style: 'margin-bottom:14px' }, 'Benutzer hinzufügen'), h('div', { class: 'two' }, h('label', { class: 'fld' }, h('span', 'Name'), n), h('label', { class: 'fld' }, h('span', 'E-Mail'), em)), h('div', { class: 'two' }, h('label', { class: 'fld' }, h('span', 'Rolle'), rs), h('label', { class: 'fld' }, h('span', 'Start-Passwort'), pw)), h('button', { class: 'btn pri', type: 'submit' }, 'Anlegen'));
+    return h('tr', {}, h('td', {}, h('b', u.name), me ? h('span', { class: 'chip', style: 'margin-left:8px' }, 'du') : null), h('td', u.email), h('td', sel), h('td', String(u.passkeys || 0)), rx(u), h('td', {}, h('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, me ? null : h('button', { class: 'btn sm', onclick: () => setPw(u) }, 'Passwort setzen'), me ? null : h('button', { class: 'btn sm bad', onclick: async () => { if (!confirm(u.email + ' löschen?')) return; try { await apiCall('user_delete', { email: u.email }); toast('Gelöscht'); usersView(); } catch (e) { toast(e.message); } } }, 'Löschen')))); });
+  const n = h('input', { type: 'text', placeholder: 'Name' }), em = h('input', { type: 'email', placeholder: 'E-Mail' }), rs = h('select', {}, Object.entries(ROLES).map(([k, v]) => h('option', { value: k, selected: k === 'editor' }, v))), pw = h('input', { type: 'text', value: L.genPw() }), hst = h('input', { type: 'checkbox' });
+  const add = h('form', { class: 'card', onsubmit: async e => { e.preventDefault(); try { await apiCall('user_save', { email: em.value.trim().toLowerCase(), name: n.value.trim(), role: rs.value, password: pw.value }); if (hst.checked) await RX.api('access', { email: em.value.trim().toLowerCase(), name: n.value.trim(), on: true, show: 0 }); copy(pw.value); toast('Angelegt – Passwort kopiert'); usersView(); } catch (x) { toast(x.message); } } },
+    h('h2', { style: 'margin-bottom:14px' }, 'Benutzer hinzufügen'), h('div', { class: 'two' }, h('label', { class: 'fld' }, h('span', 'Name'), n), h('label', { class: 'fld' }, h('span', 'E-Mail'), em)), h('div', { class: 'two' }, h('label', { class: 'fld' }, h('span', 'Rolle'), rs), h('label', { class: 'fld' }, h('span', 'Start-Passwort'), pw)), h('label', { class: 'ubrChk' }, hst, 'Darf mit UB REACT streamen'), h('button', { class: 'btn pri', type: 'submit' }, 'Anlegen'));
   const row = (t, a, e, v) => [h('span', t), h('span', { class: a ? 'y' : 'n' }, a ? '✓' : '–'), h('span', { class: e ? 'y' : 'n' }, e ? '✓' : '–'), h('span', { class: v ? 'y' : 'n' }, v ? '✓' : '–')];
   mount(shell('u', h('div', { class: 'head' }, h('div', {}, h1('Benutzer & Rechte'), h('p', { class: 'sub' }, 'Eigene Konten auf deinem Server – niemand braucht einen GitHub-Token.'))),
-    h('div', { class: 'card', style: 'margin-bottom:16px;overflow:auto' }, h('table', { class: 'tbl' }, h('thead', h('tr', {}, ['Name', 'E-Mail', 'Rolle', 'Passkeys', ''].map(x => h('th', x)))), h('tbody', rows))), add,
+    h('div', { class: 'card', style: 'margin-bottom:16px;overflow:auto' }, h('table', { class: 'tbl' }, h('thead', h('tr', {}, ['Name', 'E-Mail', 'Rolle', 'Passkeys', 'UB REACT', ''].map(x => h('th', x)))), h('tbody', rows))), add,
     h('div', { class: 'card', style: 'margin-top:16px' }, h('h2', { style: 'margin-bottom:14px' }, 'Rechte-Matrix'), h('div', { class: 'perm' }, h('span', ''), h('span', 'Admin'), h('span', 'Editor'), h('span', 'Viewer'),
       ...row('Releases ansehen & Vorschau', 1, 1, 1), ...row('Inhalte, Links, Status, Medien ändern', 1, 1, 0), ...row('Veröffentlichen', 1, 1, 0), ...row('Song-Section (Stage-Code) bearbeiten', 1, 0, 0), ...row('Neue Releases, Domains, Alias, HTTPS', 1, 0, 0), ...row('Benutzer verwalten, Rahmen ausrollen', 1, 0, 0))),
     h('div', { class: 'note', style: 'margin-top:16px' }, h('b', 'Sicherheit: '), 'Passwörter liegen nur als Hash auf dem Server, Face ID über Passkeys (WebAuthn). GitHub-Aktionen laufen über den Server – Viewer dürfen dort nur lesen.')));

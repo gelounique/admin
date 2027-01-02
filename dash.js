@@ -25,6 +25,7 @@ export function makeDash(C) {
   const every = (fn, ms) => { D.timers.push(setInterval(fn, ms)); };
   const svg = (html, vb = '0 0 24 24') => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', vb); s.setAttribute('aria-hidden', 'true'); s.innerHTML = html; return s; };
   const ICON = {
+    x: '<rect x="5" y="2.500" width="14" height="19" rx="2.500"/><circle cx="12" cy="13.500" r="4"/><circle cx="12" cy="13.500" r="1"/><path d="M12 6h.01"/>',
     o: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM14 8h6V4h-6zM4 20h6v-4H4z"/>', i: '<path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/>', so: '<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/>',
     r: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>', more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
     m: '<path d="m4 12 16-8-6 16-3-7z"/>', s: '<path d="M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>', a: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
@@ -49,9 +50,9 @@ export function makeDash(C) {
   }
 
   /* ================= Layout ================= */
-  const NAV = [['#/', 'Heute', 'h'], ['#/inbox', 'Inbox', 'i'], ['#/work', 'Projekte', 'w'], ['#/cal', 'Kalender', 'c'], ['#/mail', 'E-Mail', 'm'], ['#/money', 'Geld', 'g'], ['#/ideas', 'Ideen', 'e'], ['#/stats', 'Übersicht', 'o'], ['#/social', 'Social', 'so'], ['#/releases', 'Releases', 'r']];
+  const NAV = [['#/', 'Heute', 'h'], ['#/inbox', 'Inbox', 'i'], ['#/work', 'Projekte', 'w'], ['#/cal', 'Kalender', 'c'], ['#/mail', 'E-Mail', 'm'], ['#/money', 'Geld', 'g'], ['#/ideas', 'Ideen', 'e'], ['#/stats', 'Übersicht', 'o'], ['#/social', 'Social', 'so'], ['#/releases', 'Releases', 'r'], ['#/react', 'UB REACT', 'x']];
   const NAV2 = [['#/sites', 'Seiten & HTTPS', 's'], ['#/activity', 'Aktivität', 'a'], ['#/users', 'Benutzer', 'u'], ['#/settings', 'Einstellungen & App', 'set']];
-  const KEYS = { h: '#/', w: '#/work', c: '#/cal', g: '#/money', e: '#/ideas', o: '#/stats', i: '#/inbox', so: '#/social', r: '#/releases', m: '#/mail', s: '#/sites', a: '#/activity', u: '#/users', set: '#/settings' };
+  const KEYS = { h: '#/', w: '#/work', c: '#/cal', g: '#/money', e: '#/ideas', o: '#/stats', i: '#/inbox', so: '#/social', r: '#/releases', x: '#/react', m: '#/mail', s: '#/sites', a: '#/activity', u: '#/users', set: '#/settings' };
   function siteSelect() {
     const sel = h('select', { class: 'siteSel', 'aria-label': 'Seite wählen', onchange() { S.site = sel.value; try { localStorage.setItem('ubadm.site', S.site); } catch (e) { } C.route(); } },
       Object.entries(SITE_LABELS).map(([k, v]) => h('option', { value: k, selected: S.site === k }, v)));
